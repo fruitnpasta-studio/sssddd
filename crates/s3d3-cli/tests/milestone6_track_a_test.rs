@@ -11,7 +11,7 @@ use tempfile::TempDir;
 fn track_a_ideas_graph_landing_provenance_and_confidence() {
     let dir = TempDir::new().unwrap();
     let engine = S3d3Engine::init(dir.path(), false).unwrap();
-    assert_eq!(SCHEMA_VERSION, 4);
+    assert_eq!(SCHEMA_VERSION, 5);
 
     // Create two target specs
     for (id, title) in [("UI-001", "HUD Panel"), ("CORE-001", "Core State")] {
@@ -172,7 +172,10 @@ fn track_a_schema_v2_to_v3_migration_and_readonly_compat() {
     let ver: i32 = migrated
         .query_row("PRAGMA user_version;", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(ver, 4);
+    assert_eq!(ver, 5);
+    assert!(s3d3_core::db::has_table(&migrated, "attachments").unwrap());
+    assert!(s3d3_core::db::has_table(&migrated, "op_attachments").unwrap());
+    assert!(s3d3_core::db::has_table(&migrated, "spec_attachments").unwrap());
     assert!(s3d3_core::db::has_table(&migrated, "idea_edges").unwrap());
     assert!(s3d3_core::db::has_column(&migrated, "pending_ops", "confidence").unwrap());
     assert!(s3d3_core::db::has_column(&migrated, "pending_ops", "title").unwrap());
@@ -202,7 +205,7 @@ impl s3d3_core::llm::LlmClient for MockTitleLlm {
 fn track_a_idea_titles_reject_edges_spec_edges_and_auto_title() {
     let dir = TempDir::new().unwrap();
     let engine = S3d3Engine::init(dir.path(), false).unwrap();
-    assert_eq!(SCHEMA_VERSION, 4);
+    assert_eq!(SCHEMA_VERSION, 5);
 
     for (id, parent, summary) in [
         ("ROOT-1", None, "Root spec linking [[ADR-006]]"),
@@ -289,4 +292,84 @@ fn track_a_idea_titles_reject_edges_spec_edges_and_auto_title() {
         check_op.title,
         format!("Auto summary for #{}", untitled.op.op_id)
     );
+}
+
+#[test]
+fn schema_v5_attachments_dedup_limits_and_propagation() {
+    let dir = TempDir::new().unwrap();
+    let engine = S3d3Engine::init(dir.path(), false).unwrap();
+    assert_eq!(SCHEMA_VERSION, 5);
+
+    engine
+        .add_spec(
+            &UpsertSpecInput {
+                id: "UI-ATT".to_string(),
+                parent_id: None,
+                spec_kind: "spec".to_string(),
+                title: "Image Spec".to_string(),
+                status: "draft".to_string(),
+                summary: "Has image".to_string(),
+                body: String::new(),
+                sort_order: 0,
+                git_commit_sha: None,
+            },
+            "test",
+        )
+        .unwrap();
+
+    // Minimal valid-looking PNG header bytes
+    let png_bytes = vec![137u8, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4];
+
+    // 1. Reject disallowed MIME (SVG)
+    assert!(engine
+        .store_attachment("evil.svg", "image/svg+xml", b"<svg/>")
+        .is_err());
+
+    // 2. Store & deduplicate identical bytes
+    let m1 = engine
+        .store_attachment("shot.png", "image/png", &png_bytes)
+        .unwrap();
+    let m2 = engine
+        .store_attachment("shot_copy.png", "image/png", &png_bytes)
+        .unwrap();
+    assert_eq!(m1.id, m2.id);
+
+    // 3. Enforce size limit (2 MB default)
+    let too_big = vec![0u8; 2 * 1024 * 1024 + 10];
+    assert!(engine
+        .store_attachment("huge.png", "image/png", &too_big)
+        .is_err());
+
+    // 4. Attach to idea -> compact propagates to spec_attachments
+    let op = engine
+        .submit_op(&SubmitOpRequest {
+            op_type: OpType::New,
+            target_spec_id: Some("UI-ATT".to_string()),
+            target_req_key: Some("R1".to_string()),
+            title: Some("With screenshot".to_string()),
+            payload_json: json!({ "kind": "MUST", "text": "Match layout" }).to_string(),
+            raw_text: format!("See ![shot](s3d3://att/{})", m1.id),
+            author: Author::Human,
+        })
+        .unwrap();
+    engine
+        .attach_to_op(op.op.op_id, std::slice::from_ref(&m1.id))
+        .unwrap();
+    assert_eq!(engine.list_op_attachments(op.op.op_id).unwrap().len(), 1);
+
+    engine
+        .compact(&CompactOptions {
+            spec_id: None,
+            cooldown_secs: None,
+            force: true,
+        })
+        .unwrap();
+
+    let spec_atts = engine.list_spec_attachments("UI-ATT").unwrap();
+    assert_eq!(spec_atts.len(), 1);
+    assert_eq!(spec_atts[0].id, m1.id);
+
+    // 5. render_textconv lists metadata without dumping raw binary
+    let txt = render_textconv(&engine.config.spec_db_path(dir.path())).unwrap();
+    assert!(txt.contains(&format!("attachment {}: shot.png", m1.id)));
 }

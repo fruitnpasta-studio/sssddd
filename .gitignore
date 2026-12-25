@@ -6,3 +6,4 @@
 *.db-shm
 *.db-journal
 .env*
+readme_draft.md

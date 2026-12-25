@@ -172,6 +172,99 @@ fn handle_http_request(default_root: &Path, mut req: Request) {
         return;
     }
 
+    // Streaming binary image upload (enforces configured max_image_size_mb + 1 byte cap)
+    if method == Method::Post && path == "/api/attachments" {
+        let mime = req
+            .headers()
+            .iter()
+            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case("content-type"))
+            .map(|h| h.value.as_str().to_string())
+            .unwrap_or_else(|| "image/png".to_string());
+        let filename = query
+            .get("filename")
+            .map(String::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("pasted.png")
+            .to_string();
+        let engine = match S3d3Engine::open(&active_root) {
+            Ok(e) => e,
+            Err(err) => {
+                let data = serde_json::to_vec(&json!({ "error": err.to_string() })).unwrap_or_default();
+                let _ = req.respond(
+                    Response::from_data(data)
+                        .with_status_code(StatusCode(500))
+                        .with_header(header("Content-Type", "application/json; charset=utf-8")),
+                );
+                return;
+            }
+        };
+        let max_bytes = engine.config.attachments.max_image_bytes();
+        let mut buf = Vec::new();
+        {
+            use std::io::Read as _;
+            let _ = req
+                .as_reader()
+                .take((max_bytes + 1) as u64)
+                .read_to_end(&mut buf);
+        }
+        let (code, payload) = if buf.len() > max_bytes {
+            (
+                413,
+                json!({
+                    "error": format!(
+                        "image exceeds configured limit of {} MB",
+                        engine.config.attachments.max_image_size_mb
+                    )
+                }),
+            )
+        } else {
+            to_resp(engine.store_attachment(&filename, &mime, &buf))
+        };
+        let data = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+        let mut resp = Response::from_data(data)
+            .with_status_code(StatusCode(code))
+            .with_header(header("Content-Type", "application/json; charset=utf-8"));
+        if let Some(ref orig) = echo_origin {
+            resp = resp.with_header(header("Access-Control-Allow-Origin", orig));
+        }
+        let _ = req.respond(resp);
+        return;
+    }
+
+    // Raw binary image serve
+    if method == Method::Get {
+        if let Some(att_id) = path.strip_prefix("/api/attachments/") {
+            let clean_id = percent_decode(att_id);
+            let engine = match S3d3Engine::open(&active_root) {
+                Ok(e) => e,
+                Err(_) => {
+                    let _ = req.respond(
+                        Response::from_data(b"{}".to_vec()).with_status_code(StatusCode(404)),
+                    );
+                    return;
+                }
+            };
+            match engine.get_attachment(&clean_id) {
+                Ok(Some(att)) => {
+                    let resp = Response::from_data(att.data)
+                        .with_status_code(StatusCode(200))
+                        .with_header(header("Content-Type", &att.meta.mime_type))
+                        .with_header(header("X-Content-Type-Options", "nosniff"))
+                        .with_header(header("Cache-Control", "public, max-age=31536000, immutable"));
+                    let _ = req.respond(resp);
+                }
+                _ => {
+                    let _ = req.respond(
+                        Response::from_data(br#"{"error":"attachment not found"}"#.to_vec())
+                            .with_status_code(StatusCode(404))
+                            .with_header(header("Content-Type", "application/json; charset=utf-8")),
+                    );
+                }
+            }
+            return;
+        }
+    }
+
     let body_bytes = if method == Method::Post {
         let mut buf = Vec::new();
         let _ = req.as_reader().read_to_end(&mut buf);
@@ -400,6 +493,31 @@ fn route(
             )
         }
         (Method::Get, "/api/check") => to_resp(engine.check()),
+        (Method::Get, "/api/settings") => (
+            200,
+            json!({
+                "max_image_size_mb": engine.config.attachments.max_image_size_mb,
+            }),
+        ),
+        (Method::Post, "/api/settings") => {
+            let v: Value = match serde_json::from_slice(body) {
+                Ok(v) => v,
+                Err(e) => return (400, json!({ "error": e.to_string() })),
+            };
+            let mut eng = engine;
+            if let Some(mb) = v.get("max_image_size_mb").and_then(Value::as_u64) {
+                if let Err(e) = eng.update_max_image_size_mb(mb) {
+                    return (400, json!({ "error": e.to_string() }));
+                }
+            }
+            (
+                200,
+                json!({
+                    "max_image_size_mb": eng.config.attachments.max_image_size_mb,
+                }),
+            )
+        }
+        (Method::Get, "/api/ops/attachments") => to_resp(engine.list_all_op_attachments()),
         (Method::Get, "/api/llm/config") => to_resp(engine.get_llm_config()),
         (Method::Post, "/api/llm/config") => {
             let input: s3d3_core::llm::UpdateLlmConfigInput = match serde_json::from_slice(body) {
@@ -572,7 +690,17 @@ fn route(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string);
-            to_resp(engine.submit_op(&SubmitOpRequest {
+            let att_ids: Vec<String> = v
+                .get("attachment_ids")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let res = engine.submit_op(&SubmitOpRequest {
                 op_type,
                 target_spec_id,
                 target_req_key,
@@ -580,7 +708,13 @@ fn route(
                 payload_json,
                 raw_text,
                 author,
-            }))
+            });
+            if let Ok(ref sub) = res {
+                if !att_ids.is_empty() {
+                    let _ = engine.attach_to_op(sub.op.op_id, &att_ids);
+                }
+            }
+            to_resp(res)
         }
         (Method::Post, "/api/ops/auto-title") => {
             let v: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
@@ -627,12 +761,14 @@ fn route(
                         };
                         let drift = engine.drift(Some(&spec_id)).ok();
                         let provenance_ideas = engine.ideas_for_spec(&spec_id).unwrap_or_default();
+                        let attachments = engine.list_spec_attachments(&spec_id).unwrap_or_default();
                         return (
                             200,
                             json!({
                                 "view": view,
                                 "drift": drift,
                                 "provenance_ideas": provenance_ideas,
+                                "attachments": attachments,
                             }),
                         );
                     }

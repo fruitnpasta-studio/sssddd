@@ -1,5 +1,6 @@
 #![recursion_limit = "256"]
 
+pub mod attachments;
 pub mod cache;
 pub mod check;
 pub mod compact;
@@ -43,11 +44,11 @@ use crate::llm::{
 };
 use crate::merged::{build_tree, get_merged_spec};
 use crate::model::{
-    AcceptanceCriterion, AutoTitleReport, BootstrapReport, CheckReport, CodeBinding,
-    CompactOptions, CompactReport, ContextPack, CoverageReport, DriftReport, GitCommitSummary,
-    GitDiffReport, GraphReport, IdeaEdge, IdeaGraph, ImpactReport, MergedSpecView, OpStatus,
-    Param, PendingOp, PriorDecision, Requirement, Revision, SearchHit, ShortestPathReport, Spec,
-    SpecSnapshot, SubmitOpRequest, SubmitOpResult, SyncReport, TreeNode,
+    AcceptanceCriterion, AttachmentData, AttachmentMeta, AutoTitleReport, BootstrapReport,
+    CheckReport, CodeBinding, CompactOptions, CompactReport, ContextPack, CoverageReport,
+    DriftReport, GitCommitSummary, GitDiffReport, GraphReport, IdeaEdge, IdeaGraph, ImpactReport,
+    MergedSpecView, OpStatus, Param, PendingOp, PriorDecision, Requirement, Revision, SearchHit,
+    ShortestPathReport, Spec, SpecSnapshot, SubmitOpRequest, SubmitOpResult, SyncReport, TreeNode,
 };
 use crate::oltp::{list_ops, resolve_op, submit_op};
 use crate::repo::{
@@ -492,6 +493,61 @@ impl S3d3Engine {
         )?;
         rebuild_fts(&self.spec_db, &self.cache_db)?;
         Ok(edges)
+    }
+
+    pub fn store_attachment(
+        &self,
+        filename: &str,
+        mime_type: &str,
+        data: &[u8],
+    ) -> Result<AttachmentMeta> {
+        let max_bytes = self.config.attachments.max_image_bytes();
+        crate::attachments::store_attachment(&self.spec_db, filename, mime_type, data, max_bytes)
+    }
+
+    pub fn get_attachment(&self, id: &str) -> Result<Option<AttachmentData>> {
+        crate::attachments::get_attachment(&self.spec_db, id)
+    }
+
+    pub fn attach_to_op(&self, op_id: i64, attachment_ids: &[String]) -> Result<()> {
+        for att_id in attachment_ids {
+            let clean = att_id.trim();
+            if !clean.is_empty() {
+                crate::attachments::link_op_attachment(&self.spec_db, op_id, clean)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn attach_to_spec(&self, spec_id: &str, attachment_ids: &[String]) -> Result<()> {
+        for att_id in attachment_ids {
+            let clean = att_id.trim();
+            if !clean.is_empty() {
+                crate::attachments::link_spec_attachment(&self.spec_db, spec_id, clean)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn list_op_attachments(&self, op_id: i64) -> Result<Vec<AttachmentMeta>> {
+        crate::attachments::list_op_attachments(&self.spec_db, op_id)
+    }
+
+    pub fn list_spec_attachments(&self, spec_id: &str) -> Result<Vec<AttachmentMeta>> {
+        crate::attachments::list_spec_attachments(&self.spec_db, spec_id)
+    }
+
+    pub fn list_all_op_attachments(
+        &self,
+    ) -> Result<std::collections::BTreeMap<i64, Vec<AttachmentMeta>>> {
+        crate::attachments::list_all_op_attachments(&self.spec_db)
+    }
+
+    pub fn update_max_image_size_mb(&mut self, mb: u64) -> Result<u64> {
+        let clamped = mb.clamp(1, 50);
+        self.config.attachments.max_image_size_mb = clamped;
+        self.config.save(&self.root)?;
+        Ok(clamped)
     }
 }
 

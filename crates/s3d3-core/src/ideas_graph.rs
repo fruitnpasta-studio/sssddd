@@ -136,6 +136,7 @@ pub fn land_idea(
             confidence,
             confidence_score,
         )?);
+        let _ = crate::attachments::propagate_op_attachments_to_spec(conn, op_id, clean);
     }
     Ok(edges)
 }

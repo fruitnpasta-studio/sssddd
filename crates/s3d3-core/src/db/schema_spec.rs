@@ -139,4 +139,25 @@ CREATE TABLE IF NOT EXISTS consolidation_runs (
     started_at INTEGER NOT NULL,
     finished_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS attachments (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS op_attachments (
+    op_id INTEGER NOT NULL REFERENCES pending_ops(op_id) ON DELETE CASCADE,
+    attachment_id TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+    PRIMARY KEY(op_id, attachment_id)
+);
+
+CREATE TABLE IF NOT EXISTS spec_attachments (
+    spec_id TEXT NOT NULL REFERENCES specs(id) ON DELETE CASCADE,
+    attachment_id TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+    PRIMARY KEY(spec_id, attachment_id)
+);
 "#;

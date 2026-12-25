@@ -736,3 +736,20 @@ pub struct AutoTitleReport {
     pub skipped_count: usize,
     pub titles: Vec<(i64, String)>,
 }
+
+// --- Schema v5: Image Attachments ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AttachmentMeta {
+    pub id: String,
+    pub filename: String,
+    pub mime_type: String,
+    pub size_bytes: usize,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AttachmentData {
+    pub meta: AttachmentMeta,
+    pub data: Vec<u8>,
+}

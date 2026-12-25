@@ -193,6 +193,7 @@ pub fn compact_deterministic(
                     "EXTRACTED",
                     1.0,
                 );
+                let _ = crate::attachments::propagate_op_attachments_to_spec(&tx, op.op_id, &spec_id);
             }
         }
         tx.commit()?;

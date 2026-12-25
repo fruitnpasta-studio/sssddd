@@ -170,6 +170,22 @@
   #idea-graph-svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; }
   #idea-graph-svg.panning { cursor: grabbing; }
   .ops-chk { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+  .md-view h1, .md-view h2, .md-view h3, .md-view h4 { color: var(--text); text-transform: none; letter-spacing: 0; background: none; border-bottom: 1px solid var(--row-sep); font-weight: 700; }
+  .md-view h1 { font-size: 16px; }
+  .md-view h2 { font-size: 14px; }
+  .md-view h3 { font-size: 13px; }
+  .md-view h4 { font-size: 12px; }
+  .md-view p, .md-view ul, .md-view ol, .md-view blockquote, .md-view pre { margin-bottom: 4px; }
+  .md-view ul, .md-view ol { padding-left: 18px; }
+  .md-view blockquote { border-left: 3px solid var(--accent); color: var(--muted); background: var(--panel2); }
+  .md-view code { font-family: var(--mono); background: var(--panel2); border: 1px solid var(--border); font-size: 11px; }
+  .md-view pre code { display: block; overflow-x: auto; }
+  .md-view hr { border: none; border-top: 1px solid var(--border); }
+  .md-view a { color: var(--accent); }
+  .spec-img { max-width: 100%; max-height: 360px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .att-strip { display: flex; flex-wrap: wrap; gap: 4px; background: var(--bg); }
+  .att-thumb { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); background: var(--panel2); font-size: 11px; }
+  .att-thumb img { width: 44px; height: 44px; object-fit: cover; display: block; cursor: zoom-in; }
 </style>
 </head>
 <body>
@@ -264,6 +280,9 @@ const state = {
   igLevel: 1,
   ig: { x: 16, y: 16, scale: 1, bounds: { w: 300, h: 200 }, fitted: false },
   opsDomReady: false,
+  opsAttachments: {},
+  draftAttachments: [],
+  maxImageSizeMb: 2,
   suggestTimer: null,
   prefs: {
     font: localStorage.getItem('s3d3.font') || 'atkinson',
@@ -320,17 +339,55 @@ async function openOptionsModal() {
         <h3>LLM Provider &amp; API Key</h3>
         <div class="muted" style="font-size:11px">Loading LLM configuration...</div>
       </div>
+      <div class="card" id="opt-att-card">
+        <h3>Attachments</h3>
+        <div class="muted" style="font-size:11px">Loading settings...</div>
+      </div>
       <div class="card muted" style="font-size:11px">
         Default font: Atkinson Hyperlegible Mono — Braille Institute (SIL Open Font License 1.1).
       </div>
     </div>`);
   try {
-    const cfg = await api('/api/llm/config');
+    const [cfg, settings] = await Promise.all([
+      api('/api/llm/config'),
+      api('/api/settings').catch(() => ({ max_image_size_mb: state.maxImageSizeMb })),
+    ]);
     state.llmConfig = cfg;
+    state.maxImageSizeMb = settings.max_image_size_mb || 2;
     renderLlmOptionsCard(cfg.active_provider || 'openai');
+    renderAttachmentSettingsCard('');
   } catch (e) {
     const el = document.getElementById('opt-llm-card');
     if (el) el.innerHTML = `<h3>LLM Provider &amp; API Key</h3><div style="color:var(--err);font-size:11px">${esc(e.message)}</div>`;
+  }
+}
+
+function renderAttachmentSettingsCard(msg) {
+  const el = document.getElementById('opt-att-card');
+  if (!el) return;
+  const msgHtml = msg ? `<div style="font-size:11px;color:${msg.startsWith('Error') ? 'var(--err)' : 'var(--ok)'};border-top:1px solid var(--border)">${esc(msg)}</div>` : '';
+  el.innerHTML = `
+    <h3>Attachments</h3>
+    <div class="row" style="gap:0">
+      <span style="width:140px" class="muted">Max Image Size (MB)</span>
+      <input id="opt-max-img-mb" type="number" min="1" max="50" value="${esc(state.maxImageSizeMb)}" style="width:72px;height:26px;border:none;border-left:1px solid var(--border);border-right:1px solid var(--border)" />
+      <button class="active" style="height:26px;min-width:64px" onclick="saveAttachmentSettings()">Save</button>
+    </div>
+    ${msgHtml}`;
+}
+
+async function saveAttachmentSettings() {
+  const inp = document.getElementById('opt-max-img-mb');
+  const mb = Math.max(1, Math.min(50, parseInt((inp && inp.value) || '2', 10) || 2));
+  try {
+    const res = await api('/api/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ max_image_size_mb: mb }),
+    });
+    state.maxImageSizeMb = res.max_image_size_mb || mb;
+    renderAttachmentSettingsCard(`Saved: max ${state.maxImageSizeMb} MB.`);
+  } catch (e) {
+    renderAttachmentSettingsCard('Error: ' + e.message);
   }
 }
 
@@ -441,6 +498,106 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+function attUrl(id) {
+  let u = '/api/attachments/' + encodeURIComponent(id);
+  if (state.repo) u += '?repo=' + encodeURIComponent(state.repo);
+  return u;
+}
+
+function openImageModal(id, name) {
+  openModal(name || id, `<div style="background:var(--bg);text-align:center"><img src="${attUrl(id)}" alt="${esc(name || id)}" style="max-width:100%;max-height:78vh;display:inline-block" /></div>`);
+}
+
+function renderInlineMd(escapedText) {
+  let s = escapedText;
+  // Stash inline code spans
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => {
+    const idx = codes.length;
+    codes.push(`<code>${c}</code>`);
+    return `\u0000CODE${idx}\u0000`;
+  });
+  // Images referencing s3d3://att/<id> or /api/attachments/<id>
+  s = s.replace(/!\[([^\]]*)\]\((?:s3d3:\/\/att\/|\/api\/attachments\/)([A-Za-z0-9_-]+)\)/g, (_, alt, id) =>
+    `<img class="spec-img" src="${attUrl(id)}" alt="${alt}" onclick="openImageModal('${esc(id)}','${esc(alt)}')" />`
+  );
+  // Safe external links (http/https only)
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) =>
+    `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
+  );
+  // Spec cross-links [[ID]] or [[ID#R1]]
+  s = s.replace(/\[\[([A-Za-z0-9_.-]+)(?:#([A-Za-z0-9_.:-]+))?\]\]/g, (_, id, anchor) => {
+    const label = anchor ? `${id}#${anchor}` : id;
+    const ancArg = anchor ? `'${esc(anchor)}'` : 'null';
+    return `<button class="spec-link" onclick="jumpToSpec('${esc(id)}', ${ancArg}, event)">[[${esc(label)}]]</button>`;
+  });
+  // Bold, italic, strikethrough
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  // Restore inline code
+  s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codes[Number(i)]);
+  return s;
+}
+
+function renderMarkdown(raw) {
+  if (!raw) return '';
+  let text = esc(String(raw).replace(/\r\n/g, '\n'));
+  const blocks = [];
+  text = text.replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => {
+    const idx = blocks.length;
+    blocks.push(`<pre><code>${code}</code></pre>`);
+    return `\n\u0000BLK${idx}\u0000\n`;
+  });
+  const lines = text.split('\n');
+  const out = [];
+  let inUl = false, inOl = false;
+  const closeLists = () => {
+    if (inUl) { out.push('</ul>'); inUl = false; }
+    if (inOl) { out.push('</ol>'); inOl = false; }
+  };
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) { closeLists(); continue; }
+    if (/^\u0000BLK\d+\u0000$/.test(t)) {
+      closeLists();
+      const idx = Number(t.replace(/\D/g, ''));
+      out.push(blocks[idx]);
+    } else if (/^---+$/.test(t) || /^\*\*\*+$/.test(t)) {
+      closeLists();
+      out.push('<hr />');
+    } else if (/^####\s+/.test(t)) {
+      closeLists();
+      out.push(`<h4>${renderInlineMd(t.replace(/^####\s+/, ''))}</h4>`);
+    } else if (/^###\s+/.test(t)) {
+      closeLists();
+      out.push(`<h3>${renderInlineMd(t.replace(/^###\s+/, ''))}</h3>`);
+    } else if (/^##\s+/.test(t)) {
+      closeLists();
+      out.push(`<h2>${renderInlineMd(t.replace(/^##\s+/, ''))}</h2>`);
+    } else if (/^#\s+/.test(t)) {
+      closeLists();
+      out.push(`<h1>${renderInlineMd(t.replace(/^#\s+/, ''))}</h1>`);
+    } else if (/^&gt;\s?/.test(t)) {
+      closeLists();
+      out.push(`<blockquote>${renderInlineMd(t.replace(/^&gt;\s?/, ''))}</blockquote>`);
+    } else if (/^[-*]\s+/.test(t)) {
+      if (inOl) { out.push('</ol>'); inOl = false; }
+      if (!inUl) { out.push('<ul>'); inUl = true; }
+      out.push(`<li>${renderInlineMd(t.replace(/^[-*]\s+/, ''))}</li>`);
+    } else if (/^\d+\.\s+/.test(t)) {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (!inOl) { out.push('<ol>'); inOl = true; }
+      out.push(`<li>${renderInlineMd(t.replace(/^\d+\.\s+/, ''))}</li>`);
+    } else {
+      closeLists();
+      out.push(`<p>${renderInlineMd(line)}</p>`);
+    }
+  }
+  closeLists();
+  return `<div class="md-view">${out.join('')}</div>`;
+}
+
 function renderLinks(text) {
   return esc(text).replace(/\[\[([A-Za-z0-9_.-]+)(?:#([A-Za-z0-9_.:-]+))?\]\]/g, (_, id, anchor) => {
     const label = anchor ? `${id}#${anchor}` : id;
@@ -499,11 +656,13 @@ async function refreshAll() {
     return;
   }
 
-  const [tree, check, ops] = await Promise.all([
+  const [tree, check, ops, settings] = await Promise.all([
     api('/api/tree'),
     api('/api/check'),
     api('/api/ops?status=pending').catch(() => []),
+    api('/api/settings').catch(() => null),
   ]);
+  if (settings && settings.max_image_size_mb) state.maxImageSizeMb = settings.max_image_size_mb;
   state.tree = tree;
   renderTree();
   const badge = document.getElementById('check-badge');
@@ -982,11 +1141,21 @@ async function renderPane(paneIdx) {
         ${govBtns}
         <button onclick="openIdeaModal('${esc(s.id)}')">+ Drop Idea</button>
       </div>
-      ${s.summary ? `<p>${renderLinks(s.summary)}</p>` : ''}
-      ${s.body ? `<pre>${renderLinks(s.body)}</pre>` : ''}
+      ${s.summary ? renderMarkdown(s.summary) : ''}
+      ${s.body ? renderMarkdown(s.body) : ''}
     </div>`;
   } else {
     html += `<div class="card"><strong>${esc(pane.active)}</strong> <span class="badge warn">pending (not compacted yet)</span></div>`;
+  }
+
+  const specAtts = data.attachments || [];
+  if (specAtts.length) {
+    html += `<div class="card"><h3>Attachments (${specAtts.length})</h3><div class="att-strip">${
+      specAtts.map(a => `<div class="att-thumb">
+        <img src="${attUrl(a.id)}" alt="${esc(a.filename)}" onclick="openImageModal('${esc(a.id)}','${esc(a.filename)}')" />
+        <span>${esc(a.filename)} <span class="muted">(${Math.max(1, Math.round(a.size_bytes/1024))}KB)</span></span>
+      </div>`).join('')
+    }</div></div>`;
   }
 
   if (view.conflicts && view.conflicts.length) {
@@ -997,7 +1166,7 @@ async function renderPane(paneIdx) {
   html += `<div class="card"><h3>Requirements (${reqEntries.length})</h3>${
     reqEntries.length ? reqEntries.map(([k, r]) => {
       const hl = pane.highlight === k ? 'highlight' : '';
-      return `<div class="${hl}" style="border-bottom:1px solid #1e2330"><strong>${esc(k)}</strong> <span class="badge">${esc(r.kind)}</span> ${renderLinks(r.text)}</div>`;
+      return `<div class="${hl}" style="border-bottom:1px solid #1e2330"><strong>${esc(k)}</strong> <span class="badge">${esc(r.kind)}</span> ${renderMarkdown(r.text)}</div>`;
     }).join('') : '<div class="muted">None</div>'
   }</div>`;
 
@@ -1335,6 +1504,10 @@ function renderOpsTable() {
     const checked = state.selectedOps.has(op.op_id) ? 'checked' : '';
     const stCls = op.status==='conflict'?'err':op.status==='pending'?'warn':op.status==='compacted'?'ok':'';
     const strBadge = m.strength ? `<span class="badge">${esc(m.strength)}</span>` : '<span class="muted">-</span>';
+    const attList = (state.opsAttachments && state.opsAttachments[op.op_id]) || [];
+    const attHtml = attList.length
+      ? `<div class="att-strip">${attList.map(a => `<button class="spec-link" onclick="openImageModal('${esc(a.id)}','${esc(a.filename)}')">[img] ${esc(a.filename)}</button>`).join(' ')}</div>`
+      : '';
     return `<tr class="${checked ? 'selected' : ''}" style="${checked ? 'background:var(--selected-bg)' : ''}">
       <td style="text-align:center"><input type="checkbox" class="ops-chk" ${checked} onchange="toggleOpSelect(${op.op_id}, this.checked)" /></td>
       <td style="font-family:var(--mono)">#${op.op_id}</td>
@@ -1342,7 +1515,7 @@ function renderOpsTable() {
       <td>${esc(op.op_type)}</td>
       <td>${strBadge}</td>
       <td>${m.title ? esc(m.title) : '<span class="muted">-</span>'}</td>
-      <td>${esc(m.content)}${op.conflict_reason ? `<div style="color:var(--err);font-size:11px">${esc(op.conflict_reason)}</div>` : ''}</td>
+      <td>${esc(m.content)}${attHtml}${op.conflict_reason ? `<div style="color:var(--err);font-size:11px">${esc(op.conflict_reason)}</div>` : ''}</td>
       <td>
         ${op.status === 'conflict' ? `<button onclick="resolveOp(${op.op_id},'retry')">Retry</button>` : ''}
         ${(op.status === 'pending' || op.status === 'conflict') ? `<button onclick="openRejectModal(${op.op_id})">Reject</button>` : ''}
@@ -1354,12 +1527,14 @@ function renderOpsTable() {
 
 async function loadOpsView() {
   ensureOpsDom();
-  const [ops, ig] = await Promise.all([
+  const [ops, ig, opsAtt] = await Promise.all([
     api('/api/ops'),
     api('/api/ideas/graph').catch(() => ({ nodes: [], edges: [], spec_to_ideas: {}, spec_edges: [] })),
+    api('/api/ops/attachments').catch(() => ({})),
   ]);
   state.opsCache = ops;
   state.ideaGraph = ig;
+  state.opsAttachments = opsAtt || {};
   const validIds = new Set(ops.map(o => o.op_id));
   for (const id of Array.from(state.selectedOps)) {
     if (!validIds.has(id)) state.selectedOps.delete(id);
@@ -1728,10 +1903,18 @@ async function openFileModal(path, line) {
 
 function openIdeaModal(defaultSpec) {
   const specVal = defaultSpec || '';
+  state.draftAttachments = [];
   openModal('Drop Idea ⌘I', `
     <div style="display:grid">
       <input id="op-title" placeholder="Title (optional)..." style="width:100%;height:28px;border:none;border-bottom:1px solid var(--border)" />
-      <textarea id="op-text" rows="5" style="width:100%;border:none;border-bottom:1px solid var(--border)" placeholder="Describe your idea, requirement, or change... (⌘Enter to submit)" oninput="onIdeaSuggest(this.value)"></textarea>
+      <textarea id="op-text" rows="5" style="width:100%;border:none;border-bottom:1px solid var(--border)" placeholder="Describe your idea (Markdown supported, paste/drop image, ⌘Enter to submit)..." oninput="onIdeaSuggest(this.value)"></textarea>
+      <div class="row" style="border-bottom:1px solid var(--border);background:var(--panel2);gap:6px">
+        <button style="height:24px;border-right:1px solid var(--border)" onclick="document.getElementById('op-img-file').click()">+ Attach Image</button>
+        <input id="op-img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple style="display:none" onchange="uploadDraftImages(this.files);this.value=''" />
+        <span class="muted" style="font-size:10px">paste (⌘V) / drop image (max ${esc(state.maxImageSizeMb)} MB)</span>
+      </div>
+      <div id="op-att-err" style="display:none;color:var(--err);font-size:11px;border-bottom:1px solid var(--border)"></div>
+      <div id="op-att-preview" class="att-strip" style="display:none;border-bottom:1px solid var(--border)"></div>
       <div id="op-selected-chip" class="row" style="border-bottom:1px solid var(--border);display:${specVal?'flex':'none'}">
         <span class="muted">Target:</span>
         <span id="op-chip-id" class="badge ok">${esc(specVal)}</span>
@@ -1757,6 +1940,84 @@ function openIdeaModal(defaultSpec) {
       submitIdea();
     }
   });
+  ta.addEventListener('paste', (e) => {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    const imgs = [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) imgs.push(f);
+      }
+    }
+    if (imgs.length) {
+      e.preventDefault();
+      uploadDraftImages(imgs);
+    }
+  });
+  ta.addEventListener('dragover', (e) => { e.preventDefault(); });
+  ta.addEventListener('drop', (e) => {
+    const files = (e.dataTransfer && e.dataTransfer.files) || [];
+    const imgs = Array.from(files).filter(f => f.type && f.type.startsWith('image/'));
+    if (imgs.length) {
+      e.preventDefault();
+      uploadDraftImages(imgs);
+    }
+  });
+}
+
+function renderDraftAttachments() {
+  const box = document.getElementById('op-att-preview');
+  if (!box) return;
+  if (!state.draftAttachments.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  box.style.display = 'flex';
+  box.innerHTML = state.draftAttachments.map((a, idx) => `<div class="att-thumb">
+    <img src="${attUrl(a.id)}" alt="${esc(a.filename)}" onclick="openImageModal('${esc(a.id)}','${esc(a.filename)}')" />
+    <span>${esc(a.filename)} <span class="muted">${Math.max(1, Math.round(a.size_bytes/1024))}KB</span></span>
+    <button onclick="state.draftAttachments.splice(${idx},1);renderDraftAttachments()">×</button>
+  </div>`).join('');
+}
+
+async function uploadDraftImages(fileList) {
+  const errEl = document.getElementById('op-att-err');
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+  const maxBytes = state.maxImageSizeMb * 1024 * 1024;
+  for (const file of Array.from(fileList || [])) {
+    if (file.size > maxBytes) {
+      if (errEl) {
+        errEl.style.display = 'block';
+        errEl.textContent = `${file.name || 'image'} exceeds max size (${state.maxImageSizeMb} MB).`;
+      }
+      continue;
+    }
+    try {
+      const name = file.name && file.name.trim() ? file.name.trim() : 'pasted.png';
+      let url = '/api/attachments?filename=' + encodeURIComponent(name);
+      if (state.repo) url += '&repo=' + encodeURIComponent(state.repo);
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'image/png' },
+        body: file,
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || r.statusText);
+      state.draftAttachments.push(data);
+      const ta = document.getElementById('op-text');
+      if (ta) {
+        const md = `\n![${name}](s3d3://att/${data.id})`;
+        ta.value = ta.value ? ta.value + md : md.trimStart();
+      }
+      renderDraftAttachments();
+    } catch (e) {
+      if (errEl) {
+        errEl.style.display = 'block';
+        errEl.textContent = 'Upload failed: ' + e.message;
+      }
+    }
+  }
 }
 
 function setIdeaTarget(id) {
@@ -1835,8 +2096,10 @@ async function submitIdea() {
       title: title || null,
       raw_text,
       author: 'human',
+      attachment_ids: state.draftAttachments.map(a => a.id),
     }),
   });
+  state.draftAttachments = [];
   closeModal();
   await syncLayout();
 refreshAll();

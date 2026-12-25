@@ -1060,6 +1060,7 @@ fn apply_llm_decision(
                     "INFERRED",
                     0.85,
                 );
+                let _ = crate::attachments::propagate_op_attachments_to_spec(&tx, *op_id, spec_id);
             }
             tx.commit()?;
 

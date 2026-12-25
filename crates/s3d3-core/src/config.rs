@@ -21,6 +21,32 @@ pub struct Config {
     pub compactor: CompactorConfig,
     #[serde(default)]
     pub conventions: ConventionsConfig,
+    #[serde(default)]
+    pub attachments: AttachmentsConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AttachmentsConfig {
+    #[serde(default = "default_max_image_size_mb")]
+    pub max_image_size_mb: u64,
+}
+
+fn default_max_image_size_mb() -> u64 {
+    2
+}
+
+impl Default for AttachmentsConfig {
+    fn default() -> Self {
+        Self {
+            max_image_size_mb: default_max_image_size_mb(),
+        }
+    }
+}
+
+impl AttachmentsConfig {
+    pub fn max_image_bytes(&self) -> usize {
+        (self.max_image_size_mb.clamp(1, 50) as usize) * 1024 * 1024
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -158,6 +184,7 @@ impl Default for Config {
             paths: PathsConfig::default(),
             compactor: CompactorConfig::default(),
             conventions: ConventionsConfig::default(),
+            attachments: AttachmentsConfig::default(),
         }
     }
 }

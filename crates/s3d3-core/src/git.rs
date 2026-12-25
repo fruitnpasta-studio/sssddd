@@ -75,6 +75,14 @@ pub fn render_textconv(db_path: &Path) -> Result<String> {
             )
             .unwrap();
         }
+        for att in crate::attachments::list_spec_attachments(&conn, &snap.spec.id)? {
+            writeln!(
+                out,
+                "  attachment {}: {} ({}, {} B)",
+                att.id, att.filename, att.mime_type, att.size_bytes
+            )
+            .unwrap();
+        }
         writeln!(out).unwrap();
     }
 

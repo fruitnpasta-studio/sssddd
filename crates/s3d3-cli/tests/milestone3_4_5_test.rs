@@ -1000,3 +1000,84 @@ fn multi_repo_routing_folder_browser_and_loopback_security() {
         .call();
     assert!(matches!(bad_origin, Err(ureq::Error::Status(403, _))));
 }
+
+#[test]
+fn http_attachments_upload_serve_size_limit_and_settings() {
+    let dir = TempDir::new().unwrap();
+    let _engine = S3d3Engine::init(dir.path(), false).unwrap();
+
+    let port = free_port();
+    let addr = format!("127.0.0.1:{port}");
+    let base = format!("http://{addr}");
+    let _guard = ChildGuard(
+        Command::new(BIN)
+            .args(["serve", "--root"])
+            .arg(dir.path())
+            .args(["--addr", &addr])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn s3d3 serve"),
+    );
+
+    let mut ready = false;
+    for _ in 0..40 {
+        if ureq::get(&format!("{base}/api/health")).call().is_ok() {
+            ready = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(ready);
+
+    // 1. Default max_image_size_mb is 2
+    let st: Value = ureq::get(&format!("{base}/api/settings"))
+        .call()
+        .unwrap()
+        .into_json()
+        .unwrap();
+    assert_eq!(st["max_image_size_mb"], 2);
+
+    // 2. Upload PNG and fetch back exact bytes with nosniff
+    let png = vec![137u8, 80, 78, 71, 13, 10, 26, 10, 9, 8, 7];
+    let up: Value = ureq::post(&format!("{base}/api/attachments?filename=test.png"))
+        .set("Content-Type", "image/png")
+        .send_bytes(&png)
+        .unwrap()
+        .into_json()
+        .unwrap();
+    let att_id = up["id"].as_str().unwrap();
+    assert!(att_id.starts_with("att_"));
+
+    let get = ureq::get(&format!("{base}/api/attachments/{att_id}"))
+        .call()
+        .unwrap();
+    assert_eq!(get.header("Content-Type"), Some("image/png"));
+    assert_eq!(get.header("X-Content-Type-Options"), Some("nosniff"));
+    let mut got_bytes = Vec::new();
+    std::io::Read::read_to_end(&mut get.into_reader(), &mut got_bytes).unwrap();
+    assert_eq!(got_bytes, png);
+
+    // 3. Oversized upload (> 2 MB) returns 413
+    let huge = vec![1u8; 2 * 1024 * 1024 + 64];
+    let too_big = ureq::post(&format!("{base}/api/attachments?filename=huge.png"))
+        .set("Content-Type", "image/png")
+        .send_bytes(&huge);
+    assert!(matches!(too_big, Err(ureq::Error::Status(413, _))));
+
+    // 4. Update max_image_size_mb to 3 MB -> previously rejected upload succeeds!
+    let updated: Value = ureq::post(&format!("{base}/api/settings"))
+        .send_json(json!({ "max_image_size_mb": 3 }))
+        .unwrap()
+        .into_json()
+        .unwrap();
+    assert_eq!(updated["max_image_size_mb"], 3);
+
+    let ok_now: Value = ureq::post(&format!("{base}/api/attachments?filename=huge.png"))
+        .set("Content-Type", "image/png")
+        .send_bytes(&huge)
+        .unwrap()
+        .into_json()
+        .unwrap();
+    assert!(ok_now["id"].as_str().unwrap().starts_with("att_"));
+}
