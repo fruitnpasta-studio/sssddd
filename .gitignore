@@ -1,0 +1,8 @@
+/target/
+/.s3d3/
+*.swp
+.DS_Store
+*.db-wal
+*.db-shm
+*.db-journal
+.env*

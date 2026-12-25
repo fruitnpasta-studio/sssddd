@@ -1,0 +1,22 @@
+[package]
+name = "s3d3-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "s3d3"
+path = "src/main.rs"
+
+[dependencies]
+s3d3-core = { path = "../s3d3-core" }
+clap.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+notify.workspace = true
+tiny_http.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+ureq.workspace = true

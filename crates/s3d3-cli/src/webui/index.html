@@ -1,0 +1,1859 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>s3d3 — Solid-State Spec-Driven Development</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600;700&display=swap" />
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #0f1117;
+    --panel: #161922;
+    --panel2: #1d2230;
+    --border: #2a3142;
+    --text: #e6eaf2;
+    --muted: #8b95ab;
+    --accent: #5b9dff;
+    --ok: #3ad29f;
+    --warn: #f5b942;
+    --orange: #ff922b;
+    --pending-fg: #ffffff;
+    --err: #ff6b6b;
+    --row-sep: #1e2330;
+    --selected-bg: #22304c;
+    --link-bg: #1d2d4a;
+    --link-border: #304d80;
+    --hl-bg: #2a2415;
+    --mm-edge: #3a455d;
+    --mm-toggle-bg: #1d2230;
+    --font-atkinson: 'Atkinson Hyperlegible Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --mono: var(--font-atkinson);
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --ui-font: var(--font-atkinson);
+  }
+  [data-theme="light"] {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --panel2: #eceff4;
+    --border: #cfd6e3;
+    --text: #141824;
+    --muted: #5a6478;
+    --accent: #1d5fd6;
+    --ok: #12805c;
+    --warn: #a66a00;
+    --orange: #d96b00;
+    --pending-fg: #141824;
+    --err: #c92a2a;
+    --row-sep: #e3e8f0;
+    --selected-bg: #dce8ff;
+    --link-bg: #e7f0ff;
+    --link-border: #9ec0fa;
+    --hl-bg: #fff4cc;
+    --mm-edge: #9aa7bd;
+    --mm-toggle-bg: #e3e8f0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--ui-font); font-size: 13px; line-height: 1.5; }
+  .app { display: grid; grid-template-rows: 34px 1fr; height: 100vh; }
+  header {
+    display: flex; align-items: stretch; gap: 0;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; font-weight: 700; font-family: var(--mono); color: var(--accent); border-right: 1px solid var(--border); padding-left: 0; padding-right: 0; min-width: 56px; justify-content: center; }
+  button, select, input, textarea {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    font-family: inherit; font-size: 12px; line-height: 1.5;
+  }
+  button { cursor: pointer; border-top: none; border-bottom: none; border-left: none; }
+  header button { min-width: 84px; }
+  button:hover { border-color: var(--accent); background: var(--selected-bg); }
+  button.active { background: var(--accent); color: #ffffff; border-color: var(--accent); font-weight: 600; }
+  kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  .spacer { flex: 1; }
+  .badge { display: inline-flex; align-items: center; font-size: 11px; font-family: var(--mono); background: var(--panel2); border: 1px solid var(--border); }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.err { color: var(--err); border-color: var(--err); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .main { display: grid; grid-template-columns: var(--left-w, 320px) 18px 1fr; min-height: 0; }
+  .main.no-left { grid-template-columns: 1fr !important; }
+  aside {
+    background: var(--panel);
+    display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .left-bar { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); height: 30px; }
+  #search-box { border: none; flex: 1; min-width: 0; height: 100%; }
+  .left-bar button { min-width: 24px; font-family: var(--mono); font-size: 10px; border-left: 1px solid var(--border); border-right: none; }
+  #mindmap-wrap { flex: 1; position: relative; overflow: hidden; background: var(--bg); min-height: 0; }
+  #mindmap-svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; }
+  #mindmap-svg.panning { cursor: grabbing; }
+  .mm-node { cursor: pointer; }
+  .mm-toggle { cursor: pointer; }
+  .divider {
+    display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+    background: var(--panel2); border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+    cursor: col-resize; user-select: none; width: 18px; min-width: 18px;
+  }
+  .div-track { flex: 1; cursor: col-resize; }
+  .div-btn {
+    width: 100%; height: 22px; border: none; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); font-family: var(--mono); font-size: 9px; line-height: 1;
+    cursor: pointer; text-align: center;
+  }
+  .div-btn:hover { background: var(--accent); color: #0a1020; }
+  .div-grip {
+    display: flex; align-items: center; justify-content: center; height: 34px;
+    font-family: var(--mono); font-size: 10px; line-height: 0.9; color: var(--muted);
+    background: var(--panel2); cursor: col-resize;
+  }
+  .div-grip:hover { color: var(--accent); }
+  .tree-scroll { overflow: auto; flex: 1; display: none; }
+  .tree-node {
+    display: flex; align-items: center; gap: 6px; min-height: 26px;
+    border-bottom: 1px solid var(--row-sep); cursor: pointer; user-select: none;
+  }
+  .tree-node:hover { background: var(--panel2); }
+  .tree-node.selected { background: var(--selected-bg); color: var(--text); }
+  .tree-id { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+  .content { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .panes { display: grid; grid-template-columns: 1fr; flex: 1; min-height: 0; }
+  .panes.split { grid-template-columns: 1fr 1fr; }
+  .pane { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+  .pane:last-child { border-right: none; }
+  .tabbar {
+    display: flex; align-items: stretch; min-height: 28px;
+    background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto;
+  }
+  .tab {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--panel2); border-right: 1px solid var(--border); cursor: pointer; white-space: nowrap;
+  }
+  .tab.active { background: var(--selected-bg); border-bottom: 2px solid var(--accent); }
+  .pane-body { overflow: auto; flex: 1; }
+  .card { background: var(--panel); border-bottom: 1px solid var(--border); }
+  .card h3 { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; background: var(--panel2); border-bottom: 1px solid var(--border); }
+  .spec-link {
+    background: var(--link-bg); color: var(--accent); border: 1px solid var(--link-border);
+    font-family: var(--mono); font-size: 11px;
+  }
+  .highlight { outline: 2px solid var(--warn); background: var(--hl-bg); }
+  .code-line { display: grid; grid-template-columns: 44px 1fr; font-family: var(--mono); font-size: 12px; line-height: 1.5; border-bottom: 1px solid var(--row-sep); }
+  .code-line.focus { background: var(--hl-bg); }
+  .ln { color: var(--muted); text-align: right; user-select: none; border-right: 1px solid var(--border); }
+  pre { white-space: pre-wrap; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .scroll-view { overflow: auto; flex: 1; }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,.65);
+    display: none; align-items: center; justify-content: center; z-index: 50;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border);
+    width: min(760px, 94vw); max-height: 86vh; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head { display: flex; align-items: center; border-bottom: 1px solid var(--border); background: var(--panel2); }
+  .modal-body { overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; border-bottom: 1px solid var(--border); border-right: 1px solid var(--row-sep); }
+  th { color: var(--muted); background: var(--panel2); }
+  .muted { color: var(--muted); }
+  .suggest-item { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); cursor: pointer; background: var(--bg); }
+  .suggest-item:hover { background: var(--selected-bg); }
+  details { border-top: 1px solid var(--border); background: var(--panel2); }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  #view-ops.ops-split { display: grid; grid-template-columns: var(--ops-left-w, 80%) 18px 1fr; height: 100%; min-height: 0; overflow: hidden; }
+  #ops-left { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--panel); }
+  #ops-table-wrap { flex: 1; overflow: auto; min-height: 0; }
+  #ops-table-wrap thead th { position: sticky; top: 0; z-index: 2; background: var(--panel2); border-bottom: 1px solid var(--border); }
+  #ops-right { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--bg); }
+  #idea-graph-wrap { flex: 1; position: relative; overflow: hidden; min-height: 0; }
+  #idea-graph-svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; }
+  #idea-graph-svg.panning { cursor: grabbing; }
+  .ops-chk { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <span class="brand">s3d3</span>
+    <button id="nav-specs" class="active" onclick="setView('specs')">Specs</button>
+    <button id="nav-ops" onclick="setView('ops')">Ideas List</button>
+    <button id="nav-git" onclick="setView('git')">Git Diff</button>
+    <button id="btn-split" onclick="toggleSplit()">Split View</button>
+    <span class="spacer"></span>
+    <span id="check-badge" class="badge" style="cursor:pointer;border-top:none;border-bottom:none" onclick="showCheckModal()">check...</span>
+    <button id="repo-chip" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11px;border-left:1px solid var(--border);min-width:90px" title="Switch repository / open folder" onclick="openWorkspaceModal()">repo...</button>
+    <button id="btn-drop-idea" class="active" onclick="openIdeaModal()" title="Drop Idea (⌘I)">+ Drop Idea <kbd>⌘I</kbd></button>
+    <button id="btn-options" style="min-width:34px;font-size:15px;border-right:none" title="Options (Font & Theme)" onclick="openOptionsModal()">☰</button>
+  </header>
+
+  <div class="main" id="main-grid">
+    <aside id="left-panel">
+      <div class="left-bar">
+        <input id="search-box" placeholder="Search specs & ideas..." oninput="onSearch(this.value)" />
+        <button id="mm-zoom-out" title="Zoom out" onclick="mmZoom(0.85)">-</button>
+        <button id="mm-zoom-in" title="Zoom in" onclick="mmZoom(1.18)">+</button>
+        <button id="mm-fit" title="Fit mind map" onclick="fitMindMap()">Fit</button>
+        <button id="left-mode-btn" title="Toggle Mind Map / List" onclick="toggleLeftMode()">List</button>
+      </div>
+      <div id="search-results" style="display:none; max-height:180px; overflow:auto; border-bottom:1px solid var(--border);"></div>
+      <div id="idea-hl-bar" style="display:none; align-items:center; justify-content:space-between; background:var(--hl-bg); border-bottom:1px solid var(--warn); color:var(--warn); font-size:11px;"></div>
+      <div id="mindmap-wrap">
+        <svg id="mindmap-svg" xmlns="http://www.w3.org/2000/svg">
+          <g id="mm-viewport"></g>
+        </svg>
+      </div>
+      <div class="tree-scroll" id="spec-tree"></div>
+    </aside>
+
+    <div class="divider" id="divider" title="Drag to resize">
+      <div class="div-track"></div>
+      <button class="div-btn" id="div-left" title="Snap leftmost (hide map)" onclick="snapDivider('left')">&lt;-</button>
+      <div class="div-grip" id="div-grip" title="Drag to resize">::</div>
+      <button class="div-btn" id="div-mid" title="Snap middle (50/50)" onclick="snapDivider('mid')">&gt;|&lt;</button>
+      <button class="div-btn" id="div-right" title="Snap rightmost (full map)" onclick="snapDivider('right')">-&gt;</button>
+      <div class="div-track"></div>
+    </div>
+
+    <div class="content">
+      <div id="view-specs" class="panes">
+        <div class="pane" id="pane-0">
+          <div class="tabbar" id="tabbar-0"></div>
+          <div class="pane-body" id="panebody-0"><div class="muted">Select a spec from the tree or press ⌘I to drop an idea.</div></div>
+        </div>
+        <div class="pane" id="pane-1" style="display:none">
+          <div class="tabbar" id="tabbar-1"></div>
+          <div class="pane-body" id="panebody-1"><div class="muted">Shift-click a spec link to compare side-by-side.</div></div>
+        </div>
+      </div>
+
+      <div id="view-ops" class="ops-split" style="display:none"></div>
+      <div id="view-git" class="scroll-view" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-bg" onclick="if(event.target===this) closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <strong id="modal-title" style="flex:1">Modal</strong>
+      <button onclick="closeModal()">Close</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+const state = {
+  view: 'specs',
+  split: false,
+  leftMode: 'map',
+  collapsed: new Set(),
+  mm: { x: 16, y: 16, scale: 1, bounds: { w: 400, h: 300 }, fitted: false },
+  tree: [],
+  panes: [{ tabs: [], active: null, highlight: null }, { tabs: [], active: null, highlight: null }],
+  activePane: 0,
+  repo: new URLSearchParams(location.search).get('repo') || '',
+  activeRepoPath: '',
+  highlightedIdea: null,
+  opsCache: [],
+  ideaGraph: null,
+  selectedOps: new Set(),
+  opsSearch: '',
+  opsSort: { col: 'id', dir: 'desc' },
+  igLevel: 1,
+  ig: { x: 16, y: 16, scale: 1, bounds: { w: 300, h: 200 }, fitted: false },
+  opsDomReady: false,
+  suggestTimer: null,
+  prefs: {
+    font: localStorage.getItem('s3d3.font') || 'atkinson',
+    theme: localStorage.getItem('s3d3.theme') || 'dark',
+  },
+};
+
+function applyPrefs() {
+  const { font, theme } = state.prefs;
+  const effectiveTheme = theme === 'auto'
+    ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+    : theme;
+  document.documentElement.setAttribute('data-theme', effectiveTheme);
+  const fontVal = font === 'sans'
+    ? 'var(--sans)'
+    : font === 'mono'
+      ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
+      : 'var(--font-atkinson)';
+  document.documentElement.style.setProperty('--ui-font', fontVal);
+  if (state.tree && state.tree.length) renderMindMap();
+}
+
+function setPref(key, val) {
+  state.prefs[key] = val;
+  localStorage.setItem('s3d3.' + key, val);
+  applyPrefs();
+  if (document.getElementById('modal-title').textContent === 'Options') {
+    openOptionsModal();
+  }
+}
+
+async function openOptionsModal() {
+  const { font, theme } = state.prefs;
+  const tbtn = (val, label) => `<button class="${theme === val ? 'active' : ''}" style="flex:1;height:28px" onclick="setPref('theme','${val}')">${label}</button>`;
+  openModal('Options', `
+    <div style="display:grid">
+      <div class="card">
+        <h3>Theme Color</h3>
+        <div style="display:flex;width:100%">
+          ${tbtn('dark', 'Dark')}
+          ${tbtn('light', 'Light')}
+          ${tbtn('auto', 'Auto')}
+        </div>
+      </div>
+      <div class="card">
+        <h3>Font Family</h3>
+        <select id="opt-font" style="width:100%;height:28px" onchange="setPref('font', this.value)">
+          <option value="atkinson" ${font==='atkinson'?'selected':''}>Atkinson Hyperlegible Mono (Default)</option>
+          <option value="mono" ${font==='mono'?'selected':''}>System Monospace</option>
+          <option value="sans" ${font==='sans'?'selected':''}>System Sans</option>
+        </select>
+      </div>
+      <div class="card" id="opt-llm-card">
+        <h3>LLM Provider &amp; API Key</h3>
+        <div class="muted" style="font-size:11px">Loading LLM configuration...</div>
+      </div>
+      <div class="card muted" style="font-size:11px">
+        Default font: Atkinson Hyperlegible Mono — Braille Institute (SIL Open Font License 1.1).
+      </div>
+    </div>`);
+  try {
+    const cfg = await api('/api/llm/config');
+    state.llmConfig = cfg;
+    renderLlmOptionsCard(cfg.active_provider || 'openai');
+  } catch (e) {
+    const el = document.getElementById('opt-llm-card');
+    if (el) el.innerHTML = `<h3>LLM Provider &amp; API Key</h3><div style="color:var(--err);font-size:11px">${esc(e.message)}</div>`;
+  }
+}
+
+function renderLlmOptionsCard(selectedProvider, statusMsg) {
+  const el = document.getElementById('opt-llm-card');
+  const cfg = state.llmConfig;
+  if (!el || !cfg) return;
+  const provList = cfg.providers || [];
+  const cur = provList.find(p => p.provider === selectedProvider) || provList[0];
+  const p = cur ? cur.provider : 'openai';
+  const labels = {
+    openai: 'OpenAI',
+    gemini: 'Gemini',
+    claude: 'Claude (Anthropic)',
+    bedrock: 'AWS Bedrock',
+    azure: 'Azure OpenAI',
+  };
+  const badge = cur && cur.has_key
+    ? `<span class="badge ok">${esc(cur.key_masked || 'saved')} (${esc(cur.key_source)})</span>`
+    : `<span class="badge warn">Not configured</span>`;
+  const clearBtn = (cur && cur.key_source === 'secrets_file')
+    ? `<button style="height:26px" onclick="saveLlmKey('${esc(p)}', true)">Clear Key</button>`
+    : '';
+  const modelLabel = p === 'azure' ? 'Deployment' : 'Model';
+  const epPlaceholder = p === 'azure'
+    ? 'https://<resource>.openai.azure.com (required)'
+    : 'Optional custom / local endpoint URL';
+  const regionRow = p === 'bedrock'
+    ? `<label class="row" style="border-bottom:1px solid var(--border)"><span style="width:92px" class="muted">Region</span><input id="opt-llm-region" value="${esc(cur.region || 'us-east-1')}" style="flex:1;height:26px;border:none" /></label>`
+    : '';
+  const apiVerRow = p === 'azure'
+    ? `<label class="row" style="border-bottom:1px solid var(--border)"><span style="width:92px" class="muted">API Version</span><input id="opt-llm-apiver" value="${esc(cur.api_version || '2024-10-21')}" style="flex:1;height:26px;border:none" /></label>`
+    : '';
+  const msgHtml = statusMsg
+    ? `<div style="font-size:11px;color:${statusMsg.startsWith('Error') ? 'var(--err)' : 'var(--ok)'};border-top:1px solid var(--border)">${esc(statusMsg)}</div>`
+    : '';
+
+  el.innerHTML = `
+    <h3>LLM Provider &amp; API Key</h3>
+    <div style="display:grid">
+      <label class="row" style="border-bottom:1px solid var(--border)">
+        <span style="width:92px" class="muted">Provider</span>
+        <select id="opt-llm-provider" style="flex:1;height:26px;border:none" onchange="renderLlmOptionsCard(this.value)">
+          ${provList.map(x => `<option value="${esc(x.provider)}" ${x.provider===p?'selected':''}>${esc(labels[x.provider] || x.provider)}${x.has_key?' ✓':''}</option>`).join('')}
+        </select>
+      </label>
+      <div class="row" style="border-bottom:1px solid var(--border)">
+        <span style="width:92px" class="muted">Status</span>
+        ${badge}
+        <span class="spacer"></span>
+        ${clearBtn}
+      </div>
+      <label class="row" style="border-bottom:1px solid var(--border)">
+        <span style="width:92px" class="muted">API Key</span>
+        <input id="opt-llm-key" type="password" placeholder="${cur && cur.has_key ? 'Leave blank to keep saved key' : 'Enter API key...'}" style="flex:1;height:26px;border:none" />
+      </label>
+      <label class="row" style="border-bottom:1px solid var(--border)">
+        <span style="width:92px" class="muted">${modelLabel}</span>
+        <input id="opt-llm-model" value="${esc(cur ? cur.model : '')}" style="flex:1;height:26px;border:none" />
+      </label>
+      ${regionRow}
+      ${apiVerRow}
+      <label class="row" style="border-bottom:1px solid var(--border)">
+        <span style="width:92px" class="muted">Endpoint</span>
+        <input id="opt-llm-endpoint" value="${esc(cur ? cur.endpoint : '')}" placeholder="${esc(epPlaceholder)}" style="flex:1;height:26px;border:none" />
+      </label>
+      <div class="row">
+        <button class="active" style="flex:1;height:28px" onclick="saveLlmKey('${esc(p)}', false)">Save LLM Key</button>
+      </div>
+      <div class="muted" style="font-size:10px;border-top:1px solid var(--border)">Stored locally in .s3d3/secrets.json (gitignored, mode 0600) — never committed to Git.</div>
+      ${msgHtml}
+    </div>`;
+}
+
+async function saveLlmKey(provider, clearKey) {
+  const keyEl = document.getElementById('opt-llm-key');
+  const modelEl = document.getElementById('opt-llm-model');
+  const epEl = document.getElementById('opt-llm-endpoint');
+  const regEl = document.getElementById('opt-llm-region');
+  const avEl = document.getElementById('opt-llm-apiver');
+  const payload = {
+    active_provider: provider,
+    api_key: clearKey ? null : (keyEl ? keyEl.value.trim() : null),
+    clear_key: !!clearKey,
+    model: modelEl ? modelEl.value.trim() : null,
+    endpoint: epEl ? epEl.value.trim() : null,
+    region: regEl ? regEl.value.trim() : null,
+    api_version: avEl ? avEl.value.trim() : null,
+  };
+  try {
+    const cfg = await api('/api/llm/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    state.llmConfig = cfg;
+    renderLlmOptionsCard(provider, clearKey ? 'Cleared saved key.' : 'Saved to .s3d3/secrets.json (gitignored).');
+  } catch (e) {
+    renderLlmOptionsCard(provider, 'Error: ' + e.message);
+  }
+}
+
+window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+  if (state.prefs.theme === 'auto') applyPrefs();
+});
+applyPrefs();
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderLinks(text) {
+  return esc(text).replace(/\[\[([A-Za-z0-9_.-]+)(?:#([A-Za-z0-9_.:-]+))?\]\]/g, (_, id, anchor) => {
+    const label = anchor ? `${id}#${anchor}` : id;
+    const ancArg = anchor ? `'${esc(anchor)}'` : 'null';
+    return `<button class="spec-link" onclick="jumpToSpec('${esc(id)}', ${ancArg}, event)">[[${esc(label)}]]</button>`;
+  });
+}
+
+async function api(url, opts) {
+  let finalUrl = url;
+  if (state.repo && url.startsWith('/api/') && !url.includes('repo=')) {
+    finalUrl += (url.includes('?') ? '&' : '?') + 'repo=' + encodeURIComponent(state.repo);
+  }
+  const r = await fetch(finalUrl, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const err = new Error(data.error || r.statusText);
+    err.data = data;
+    err.status = r.status;
+    throw err;
+  }
+  return data;
+}
+
+function compactRepoLabel(fullPath) {
+  if (!fullPath) return 'repo...';
+  const parts = fullPath.replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.length <= 2) return fullPath;
+  return '…/' + parts.slice(-2).join('/');
+}
+
+async function refreshAll() {
+  const ws = await api('/api/workspaces').catch(() => null);
+  const chip = document.getElementById('repo-chip');
+  if (ws && ws.active_repo) {
+    state.activeRepoPath = ws.active_repo;
+    if (chip) {
+      chip.textContent = compactRepoLabel(ws.active_repo);
+      chip.title = ws.active_repo + ' (click to switch / init repo)';
+    }
+  }
+  if (ws && !ws.active_initialized) {
+    const badge = document.getElementById('check-badge');
+    badge.className = 'badge warn';
+    badge.textContent = 'uninitialized';
+    state.tree = [];
+    renderTree();
+    document.getElementById('panebody-0').innerHTML = `<div class="card">
+      <strong>Repository not initialized for s3d3</strong>
+      <div class="muted">${esc(ws.active_repo)}</div>
+      <div class="row">
+        <button class="active" style="height:28px" onclick="initWorkspaceAt(${JSON.stringify(ws.active_repo)})">+ Init s3d3 Here</button>
+        <button style="height:28px" onclick="openWorkspaceModal()">Open Workspace Switcher</button>
+      </div>
+    </div>`;
+    return;
+  }
+
+  const [tree, check, ops] = await Promise.all([
+    api('/api/tree'),
+    api('/api/check'),
+    api('/api/ops?status=pending').catch(() => []),
+  ]);
+  state.tree = tree;
+  renderTree();
+  const badge = document.getElementById('check-badge');
+  badge.className = 'badge ' + (check.ok ? 'ok' : 'err');
+  badge.textContent = check.ok ? `check OK (${check.warning_count}w)` : `check ${check.error_count}e/${check.warning_count}w`;
+  const navOps = document.getElementById('nav-ops');
+  navOps.textContent = ops.length > 0 ? `Ideas List (${ops.length})` : 'Ideas List';
+}
+
+async function openWorkspaceModal(browseDir) {
+  openModal('Workspaces & Folder Browser', `<div class="card muted">Loading...</div>`);
+  const ws = await api('/api/workspaces').catch(() => ({ active_repo: '', workspaces: [] }));
+  const startDir = browseDir !== undefined ? browseDir : (ws.active_repo || '');
+  const listing = await api('/api/fs/list' + (startDir ? '?dir=' + encodeURIComponent(startDir) : '')).catch(e => ({ error: e.message, current_dir: startDir, parent_dir: null, entries: [] }));
+  const wsRows = (ws.workspaces || []).map(w => `
+    <div class="suggest-item" style="justify-content:space-between">
+      <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+        <span class="tree-id">${esc(w.name)}</span>
+        ${w.initialized ? '<span class="badge ok">s3d3</span>' : '<span class="badge warn">new</span>'}
+        <span class="muted" style="font-size:11px">${esc(w.path)}</span>
+      </div>
+      <div class="row" style="flex-wrap:nowrap">
+        <button onclick='switchWorkspace(${JSON.stringify(w.path)})'>Switch</button>
+        <button title="Open in new browser tab" onclick='window.open("?repo=" + encodeURIComponent(${JSON.stringify(w.path)}), "_blank")'>↗</button>
+      </div>
+    </div>`).join('') || '<div class="muted" style="font-size:11px">No registered workspaces yet.</div>';
+
+  const upBtn = listing.parent_dir !== null && listing.parent_dir !== undefined
+    ? `<button onclick='openWorkspaceModal(${JSON.stringify(listing.parent_dir)})'>.. (Up)</button>`
+    : '';
+  const dirRows = listing.error
+    ? `<div style="color:var(--err);font-size:11px">${esc(listing.error)}</div>`
+    : (listing.entries || []).map(d => `
+      <div class="suggest-item" style="justify-content:space-between">
+        <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" onclick='openWorkspaceModal(${JSON.stringify(d.path)})'>
+          <span style="font-family:var(--mono)">[DIR]</span> ${esc(d.name)}
+          ${d.has_s3d3 ? '<span class="badge ok">s3d3</span>' : ''}
+        </div>
+        <div class="row" style="flex-wrap:nowrap">
+          ${d.has_s3d3 ? `<button onclick='switchWorkspace(${JSON.stringify(d.path)})'>Open</button>` : `<button onclick='initWorkspaceAt(${JSON.stringify(d.path)})'>Init</button>`}
+          <button title="Open in new tab" onclick='window.open("?repo=" + encodeURIComponent(${JSON.stringify(d.path)}), "_blank")'>↗</button>
+        </div>
+      </div>`).join('') || '<div class="muted" style="font-size:11px">No subdirectories.</div>';
+
+  openModal('Workspaces & Folder Browser', `
+    <div style="display:grid">
+      <div class="card">
+        <h3>Direct Path</h3>
+        <div class="row" style="gap:0">
+          <input id="ws-direct-path" value="${esc(ws.active_repo || '')}" style="flex:1;height:28px;border:none;border-right:1px solid var(--border)" placeholder="/path/to/repo or C:\\path\\to\\repo" />
+          <button style="height:28px;border-right:1px solid var(--border)" onclick="switchWorkspace(document.getElementById('ws-direct-path').value.trim())">Open</button>
+          <button style="height:28px;border-right:1px solid var(--border)" onclick="initWorkspaceAt(document.getElementById('ws-direct-path').value.trim())">Init Here</button>
+          <button style="height:28px" title="Open in new tab" onclick="window.open('?repo=' + encodeURIComponent(document.getElementById('ws-direct-path').value.trim()), '_blank')">↗</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Registered Repositories</h3>
+        <div style="max-height:160px;overflow:auto">${wsRows}</div>
+      </div>
+      <div class="card">
+        <h3>Browse Local Folders</h3>
+        <div class="row" style="border-bottom:1px solid var(--border);background:var(--panel2)">
+          ${upBtn}
+          <span style="flex:1;font-family:var(--mono);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(listing.current_dir || '')}</span>
+          <button class="active" onclick='initWorkspaceAt(${JSON.stringify(listing.current_dir || "")})'>+ Init s3d3 Here</button>
+        </div>
+        <div style="max-height:240px;overflow:auto">${dirRows}</div>
+      </div>
+    </div>`);
+}
+
+async function switchWorkspace(targetPath) {
+  if (!targetPath) return;
+  try {
+    const res = await api('/api/workspaces/open', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: targetPath }),
+    });
+    state.repo = res.path;
+    history.pushState({}, '', '?repo=' + encodeURIComponent(res.path));
+    state.panes = [{ tabs: [], active: null, highlight: null }, { tabs: [], active: null, highlight: null }];
+    state.selectedOps = new Set();
+    state.mm.fitted = false;
+    state.ig.fitted = false;
+    closeModal();
+    await refreshAll();
+    if (state.view === 'ops') loadOpsView();
+    if (state.view === 'git') loadGitView();
+  } catch (e) {
+    alert('Failed to open workspace: ' + e.message);
+  }
+}
+
+async function initWorkspaceAt(targetPath) {
+  if (!targetPath) return;
+  try {
+    const res = await api('/api/workspaces/init', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: targetPath, git_driver: false }),
+    });
+    state.repo = res.path;
+    history.pushState({}, '', '?repo=' + encodeURIComponent(res.path));
+    state.panes = [{ tabs: [], active: null, highlight: null }, { tabs: [], active: null, highlight: null }];
+    state.selectedOps = new Set();
+    state.mm.fitted = false;
+    state.ig.fitted = false;
+    closeModal();
+    await refreshAll();
+    if (state.view === 'ops') loadOpsView();
+  } catch (e) {
+    alert('Failed to initialize s3d3: ' + e.message);
+  }
+}
+
+function renderTree() {
+  const el = document.getElementById('spec-tree');
+  const rows = [];
+  function walk(nodes, depth) {
+    for (const n of nodes) {
+      const sel = state.panes[0].active === n.id || (state.split && state.panes[1].active === n.id);
+      const prefix = depth > 0 ? '&nbsp;'.repeat(depth * 2) + '└ ' : '';
+      let badges = '';
+      if (n.pending_op_count > 0) badges += `<span class="badge warn">${n.pending_op_count}p</span>`;
+      if (n.conflict_count > 0) badges += `<span class="badge err">${n.conflict_count}!</span>`;
+      const kindTag = n.spec_kind === 'principle' ? '<span class="badge warn">P</span>'
+        : n.spec_kind === 'adr' ? '<span class="badge">ADR</span>' : '';
+      rows.push(`<div class="tree-node ${sel ? 'selected' : ''}" onclick="jumpToSpec('${esc(n.id)}', null, event)">
+        <span class="muted" style="font-family:var(--mono)">${prefix}</span>
+        ${kindTag}
+        <span class="tree-id">${esc(n.id)}</span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n.title)}</span>
+        ${badges}
+      </div>`);
+      if (n.children && n.children.length) walk(n.children, depth + 1);
+    }
+  }
+  walk(state.tree, 0);
+  el.innerHTML = rows.length ? rows.join('') : '<div class="muted">No specs yet. Press ⌘I to drop an idea.</div>';
+  renderMindMap();
+}
+
+function toggleLeftMode() {
+  state.leftMode = state.leftMode === 'map' ? 'list' : 'map';
+  document.getElementById('mindmap-wrap').style.display = state.leftMode === 'map' ? 'block' : 'none';
+  document.getElementById('spec-tree').style.display = state.leftMode === 'list' ? 'block' : 'none';
+  document.getElementById('left-mode-btn').textContent = state.leftMode === 'map' ? 'List' : 'Map';
+  if (state.leftMode === 'map') renderMindMap();
+}
+
+function statusColor(status) {
+  switch (status) {
+    case 'standing': return 'var(--accent)';
+    case 'implemented': return 'var(--ok)';
+    case 'agreed': return 'var(--accent)';
+    case 'needs-update':
+    case 'brainstorm': return 'var(--warn)';
+    case 'superseded': return 'var(--muted)';
+    default: return 'var(--muted)';
+  }
+}
+
+function renderMindMap() {
+  const vp = document.getElementById('mm-viewport');
+  if (!vp) return;
+  const nodeW = 172, nodeH = 38, colGap = 34, rowGap = 10;
+  const nodes = [];
+  const edges = [];
+
+  function measure(n) {
+    const kids = (n.children && n.children.length && !state.collapsed.has(n.id)) ? n.children : [];
+    if (!kids.length) return nodeH;
+    let total = 0;
+    for (let i = 0; i < kids.length; i++) {
+      if (i > 0) total += rowGap;
+      total += measure(kids[i]);
+    }
+    return Math.max(nodeH, total);
+  }
+
+  let maxX = 0, maxY = 0;
+  function layout(n, depth, yStart) {
+    const x = depth * (nodeW + colGap);
+    const kids = (n.children && n.children.length && !state.collapsed.has(n.id)) ? n.children : [];
+    const subH = measure(n);
+    const y = yStart + (subH - nodeH) / 2;
+    maxX = Math.max(maxX, x + nodeW);
+    maxY = Math.max(maxY, yStart + subH);
+    nodes.push({ n, x, y });
+
+    let cy = yStart;
+    for (const k of kids) {
+      const kh = measure(k);
+      const childPos = layout(k, depth + 1, cy);
+      edges.push({ x1: x + nodeW, y1: y + nodeH / 2, x2: childPos.x, y2: childPos.y + nodeH / 2 });
+      cy += kh + rowGap;
+    }
+    return { x, y };
+  }
+
+  let curY = 0;
+  for (const root of state.tree) {
+    const rh = measure(root);
+    layout(root, 0, curY);
+    curY += rh + rowGap * 2;
+  }
+
+  state.mm.bounds = { w: Math.max(nodeW, maxX), h: Math.max(nodeH, maxY) };
+
+  const edgeSvg = edges.map(e => {
+    const mx = (e.x1 + e.x2) / 2;
+    return `<path d="M ${e.x1} ${e.y1} C ${mx} ${e.y1}, ${mx} ${e.y2}, ${e.x2} ${e.y2}" fill="none" stroke="var(--mm-edge)" stroke-width="1.2" />`;
+  }).join('');
+
+  const nodeSvg = nodes.map(({ n, x, y }) => {
+    const sel = state.panes[0].active === n.id || (state.split && state.panes[1].active === n.id);
+    const ideaHl = state.highlightedIdea && state.highlightedIdea.specIds.has(n.id);
+    const stroke = ideaHl ? 'var(--warn)' : (sel ? 'var(--accent)' : (n.conflict_count > 0 ? 'var(--err)' : 'var(--border)'));
+    const fill = ideaHl ? 'var(--hl-bg)' : (sel ? 'var(--selected-bg)' : 'var(--panel)');
+    const bar = n.spec_kind === 'principle' ? 'var(--warn)'
+      : n.spec_kind === 'adr' ? '#a78bfa'
+      : statusColor(n.status);
+    const kindMark = n.spec_kind === 'principle' ? '[P] ' : (n.spec_kind === 'adr' ? '[ADR] ' : '');
+    const title = n.title.length > 24 ? n.title.slice(0, 23) + '…' : n.title;
+    const badge = n.conflict_count > 0
+      ? `<text x="${x + nodeW - 4}" y="${y + 13}" text-anchor="end" font-family="var(--mono)" font-size="9" fill="var(--err)">${n.conflict_count}!</text>`
+      : (n.pending_op_count > 0
+        ? `<text x="${x + nodeW - 4}" y="${y + 13}" text-anchor="end" font-family="var(--mono)" font-size="9" fill="var(--warn)">${n.pending_op_count}p</text>`
+        : '');
+    const hasKids = n.children && n.children.length > 0;
+    const collapsed = state.collapsed.has(n.id);
+    const toggle = hasKids
+      ? `<g class="mm-toggle" onclick="toggleMmNode('${esc(n.id)}', event)">
+           <rect x="${x + nodeW - 1}" y="${y + nodeH/2 - 7}" width="13" height="14" fill="var(--mm-toggle-bg)" stroke="var(--mm-edge)" stroke-width="1" />
+           <text x="${x + nodeW + 5.5}" y="${y + nodeH/2 + 3}" text-anchor="middle" font-family="var(--mono)" font-size="10" fill="var(--text)">${collapsed ? '+' : '-'}</text>
+         </g>`
+      : '';
+    return `<g class="mm-node" onclick="jumpToSpec('${esc(n.id)}', null, event)">
+      <rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" fill="${fill}" stroke="${stroke}" stroke-width="${ideaHl ? 2.5 : (sel ? 1.8 : 1)}" />
+      <rect x="${x}" y="${y}" width="3" height="${nodeH}" fill="${bar}" />
+      <text x="${x + 8}" y="${y + 14}" font-family="var(--mono)" font-size="10" font-weight="700" fill="var(--accent)">${esc(kindMark + n.id)}</text>
+      ${badge}
+      <text x="${x + 8}" y="${y + 29}" font-family="var(--ui-font)" font-size="11" fill="var(--text)">${esc(title)}</text>
+    </g>${toggle}`;
+  }).join('');
+
+  vp.innerHTML = edgeSvg + nodeSvg;
+  if (!state.mm.fitted && nodes.length) {
+    state.mm.fitted = true;
+    fitMindMap();
+  } else {
+    applyMmTransform();
+  }
+}
+
+function toggleMmNode(id, ev) {
+  ev.stopPropagation();
+  if (state.collapsed.has(id)) state.collapsed.delete(id);
+  else state.collapsed.add(id);
+  renderMindMap();
+}
+
+function applyMmTransform() {
+  const vp = document.getElementById('mm-viewport');
+  if (vp) vp.setAttribute('transform', `translate(${state.mm.x}, ${state.mm.y}) scale(${state.mm.scale})`);
+}
+
+function fitMindMap() {
+  const wrap = document.getElementById('mindmap-wrap');
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  if (rect.width < 20 || rect.height < 20) return;
+  const pad = 20;
+  const sx = (rect.width - pad * 2) / Math.max(1, state.mm.bounds.w);
+  const sy = (rect.height - pad * 2) / Math.max(1, state.mm.bounds.h);
+  state.mm.scale = Math.max(0.35, Math.min(1.15, Math.min(sx, sy)));
+  state.mm.x = Math.round((rect.width - state.mm.bounds.w * state.mm.scale) / 2);
+  state.mm.y = Math.round((rect.height - state.mm.bounds.h * state.mm.scale) / 2);
+  applyMmTransform();
+}
+
+function mmZoom(factor) {
+  state.mm.scale = Math.max(0.3, Math.min(2.2, state.mm.scale * factor));
+  applyMmTransform();
+}
+
+function snapDivider(pos) {
+  const main = document.getElementById('main-grid');
+  const maxLeft = Math.max(0, main.getBoundingClientRect().width - 18);
+  let w = 320;
+  if (pos === 'left') w = 0;
+  else if (pos === 'mid') w = Math.floor(maxLeft / 2);
+  else if (pos === 'right') w = Math.floor(maxLeft);
+  main.style.setProperty('--left-w', w + 'px');
+  if (w > 40) setTimeout(fitMindMap, 20);
+}
+
+(function initDividerAndPan() {
+  const divider = document.getElementById('divider');
+  const main = document.getElementById('main-grid');
+  let dragging = false;
+  divider.addEventListener('mousedown', (e) => {
+    if (e.target.tagName === 'BUTTON') return;
+    dragging = true;
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const rect = main.getBoundingClientRect();
+    const maxLeft = Math.max(0, rect.width - 18);
+    const w = Math.max(0, Math.min(maxLeft, Math.round(e.clientX - rect.left)));
+    main.style.setProperty('--left-w', w + 'px');
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  const svg = document.getElementById('mindmap-svg');
+  let panning = false, startX = 0, startY = 0, origX = 0, origY = 0;
+  svg.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.mm-node') || e.target.closest('.mm-toggle')) return;
+    panning = true;
+    startX = e.clientX; startY = e.clientY;
+    origX = state.mm.x; origY = state.mm.y;
+    svg.classList.add('panning');
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!panning) return;
+    state.mm.x = origX + (e.clientX - startX);
+    state.mm.y = origY + (e.clientY - startY);
+    applyMmTransform();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!panning) return;
+    panning = false;
+    svg.classList.remove('panning');
+  });
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    mmZoom(e.deltaY < 0 ? 1.1 : 0.91);
+  }, { passive: false });
+})();
+
+function syncLayout() {
+  const showLeft = (state.view === 'specs' && !state.split);
+  document.getElementById('main-grid').classList.toggle('no-left', !showLeft);
+  document.getElementById('left-panel').style.display = showLeft ? 'flex' : 'none';
+  document.getElementById('divider').style.display = showLeft ? 'flex' : 'none';
+  if (showLeft && state.leftMode === 'map') setTimeout(fitMindMap, 20);
+}
+
+function setView(v) {
+  state.view = v;
+  ['specs','ops','git'].forEach(k => {
+    document.getElementById('nav-' + k).classList.toggle('active', k === v);
+    document.getElementById('view-' + k).style.display = (k === v) ? ((k === 'specs' || k === 'ops') ? 'grid' : 'block') : 'none';
+  });
+  syncLayout();
+  if (v === 'ops') loadOpsView();
+  if (v === 'git') loadGitView();
+}
+
+function openAddPrincipleModal(parentId) {
+  const pid = parentId || '';
+  openModal('Add Principle', `
+    <div style="display:grid">
+      <input id="pr-id" placeholder="ID (e.g. P5)" style="width:100%;height:28px;border:none;border-bottom:1px solid var(--border)" />
+      <input id="pr-title" placeholder="Short title" style="width:100%;height:28px;border:none;border-bottom:1px solid var(--border)" />
+      <textarea id="pr-summary" rows="3" placeholder="Global invariant rule enforced across all specs & coding agents..." style="width:100%;border:none;border-bottom:1px solid var(--border)"></textarea>
+      <button class="active" style="height:30px" onclick="submitGov('principle','${esc(pid)}')">Save Principle</button>
+    </div>`);
+}
+
+function openAddAdrModal(parentId) {
+  const pid = parentId || '';
+  openModal('Add Architecture Decision Record (ADR)', `
+    <div style="display:grid">
+      <input id="pr-id" placeholder="ID (e.g. ADR-007)" style="width:100%;height:28px;border:none;border-bottom:1px solid var(--border)" />
+      <input id="pr-title" placeholder="Decision title" style="width:100%;height:28px;border:none;border-bottom:1px solid var(--border)" />
+      <input id="pr-summary" placeholder="One-line decision summary" style="width:100%;height:28px;border:none;border-bottom:1px solid var(--border)" />
+      <textarea id="pr-body" rows="5" placeholder="Context / Decision / Consequences..." style="width:100%;border:none;border-bottom:1px solid var(--border)"></textarea>
+      <button class="active" style="height:30px" onclick="submitGov('adr','${esc(pid)}')">Save ADR</button>
+    </div>`);
+}
+
+async function submitGov(kind, parentId) {
+  const id = document.getElementById('pr-id').value.trim();
+  const title = document.getElementById('pr-title').value.trim();
+  const summary = document.getElementById('pr-summary').value.trim();
+  const bodyEl = document.getElementById('pr-body');
+  const body = bodyEl ? bodyEl.value : '';
+  if (!id || !title) return;
+  await api('/api/specs', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      id,
+      parent_id: parentId || null,
+      title,
+      spec_kind: kind,
+      status: 'standing',
+      summary,
+      body,
+    }),
+  });
+  closeModal();
+  await refreshAll();
+  jumpToSpec(id, null, null);
+}
+
+function toggleSplit() {
+  state.split = !state.split;
+  document.getElementById('btn-split').classList.toggle('active', state.split);
+  document.getElementById('view-specs').classList.toggle('split', state.split);
+  document.getElementById('pane-1').style.display = state.split ? 'flex' : 'none';
+  syncLayout();
+}
+
+async function jumpToSpec(id, anchor, ev) {
+  if (state.view !== 'specs') setView('specs');
+  let paneIdx = (ev && ev.shiftKey) ? 1 : state.activePane;
+  if (paneIdx === 1 && !state.split) toggleSplit();
+  const pane = state.panes[paneIdx];
+  if (!pane.tabs.includes(id)) pane.tabs.push(id);
+  pane.active = id;
+  pane.highlight = anchor || null;
+  renderTree();
+  await renderPane(paneIdx);
+}
+
+function closeTab(paneIdx, id, ev) {
+  ev.stopPropagation();
+  const pane = state.panes[paneIdx];
+  pane.tabs = pane.tabs.filter(t => t !== id);
+  if (pane.active === id) pane.active = pane.tabs[pane.tabs.length - 1] || null;
+  renderPane(paneIdx);
+}
+
+async function renderPane(paneIdx) {
+  const pane = state.panes[paneIdx];
+  const tb = document.getElementById('tabbar-' + paneIdx);
+  const body = document.getElementById('panebody-' + paneIdx);
+  tb.innerHTML = pane.tabs.map(id =>
+    `<span class="tab ${pane.active === id ? 'active' : ''}" onclick="state.activePane=${paneIdx};jumpToSpec('${esc(id)}',null,{shiftKey:${paneIdx===1}})">
+      <span class="tree-id">${esc(id)}</span>
+      <span class="muted" onclick="closeTab(${paneIdx},'${esc(id)}',event)">×</span>
+    </span>`
+  ).join('');
+
+  if (!pane.active) {
+    body.innerHTML = '<div class="muted">Select a spec from the tree.</div>';
+    return;
+  }
+
+  const data = await api('/api/specs/' + encodeURIComponent(pane.active));
+  const view = data.view;
+  const driftMap = {};
+  if (data.drift && data.drift.param_checks) {
+    for (const p of data.drift.param_checks) driftMap[p.param_name] = p;
+  }
+  const s = view.spec;
+  const revs = await api('/api/revisions/' + encodeURIComponent(pane.active)).catch(() => []);
+
+  let html = '';
+  if (s) {
+    const isPrinciple = s.spec_kind === 'principle' || s.id.includes('PRINCIPLE');
+    const isAdr = s.spec_kind === 'adr' || s.id.includes('ADR');
+    const kindBadge = s.spec_kind && s.spec_kind !== 'spec' ? `<span class="badge ${s.spec_kind==='principle'?'warn':''}">${esc(s.spec_kind)}</span>` : '';
+    const parentForNew = (kind) => (s.spec_kind === kind ? (s.parent_id || '') : s.id);
+    const govBtns = (isPrinciple ? `<button onclick="openAddPrincipleModal('${esc(parentForNew('principle'))}')">+ Add Principle</button>` : '')
+      + (isAdr ? `<button onclick="openAddAdrModal('${esc(parentForNew('adr'))}')">+ Add ADR</button>` : '');
+    html += `<div class="card">
+      <div class="row">
+        <span class="tree-id" style="font-size:14px">${esc(s.id)}</span>
+        <strong style="font-size:15px">${esc(s.title)}</strong>
+        ${kindBadge}
+        <span class="badge">${esc(s.status)}</span>
+        ${s.parent_id ? `<span class="muted">parent:</span>${renderLinks('[[' + s.parent_id + ']]')}` : ''}
+        <span class="spacer"></span>
+        ${govBtns}
+        <button onclick="openIdeaModal('${esc(s.id)}')">+ Drop Idea</button>
+      </div>
+      ${s.summary ? `<p>${renderLinks(s.summary)}</p>` : ''}
+      ${s.body ? `<pre>${renderLinks(s.body)}</pre>` : ''}
+    </div>`;
+  } else {
+    html += `<div class="card"><strong>${esc(pane.active)}</strong> <span class="badge warn">pending (not compacted yet)</span></div>`;
+  }
+
+  if (view.conflicts && view.conflicts.length) {
+    html += `<div class="card" style="border-color:#6b2b2b"><h3>Conflicts</h3>${view.conflicts.map(c => `<div style="color:var(--err)">! ${esc(c)}</div>`).join('')}</div>`;
+  }
+
+  const reqEntries = Object.entries(view.requirements || {});
+  html += `<div class="card"><h3>Requirements (${reqEntries.length})</h3>${
+    reqEntries.length ? reqEntries.map(([k, r]) => {
+      const hl = pane.highlight === k ? 'highlight' : '';
+      return `<div class="${hl}" style="border-bottom:1px solid #1e2330"><strong>${esc(k)}</strong> <span class="badge">${esc(r.kind)}</span> ${renderLinks(r.text)}</div>`;
+    }).join('') : '<div class="muted">None</div>'
+  }</div>`;
+
+  const paramEntries = Object.entries(view.params || {});
+  if (paramEntries.length) {
+    html += `<div class="card"><h3>Params</h3><table><tr><th>Name</th><th>Expected</th><th>Live</th><th>Status</th><th>Binding</th></tr>${
+      paramEntries.map(([k, p]) => {
+        const d = driftMap[k];
+        const st = d ? d.status : 'unbound';
+        const cls = st === 'matched' ? 'ok' : (st === 'unbound' ? '' : 'err');
+        const hl = pane.highlight === ('param:' + k) ? 'highlight' : '';
+        return `<tr class="${hl}"><td>${esc(k)}</td><td>${esc(p.expected_value)}</td><td>${esc(d && d.actual_value || '')}${d && d.actual_line ? ' @L'+d.actual_line : ''}</td><td><span class="badge ${cls}">${esc(st)}</span></td><td class="muted">${esc(p.bind_target || '')}</td></tr>`;
+      }).join('')
+    }</table></div>`;
+  }
+
+  if (view.code_bindings && view.code_bindings.length) {
+    html += `<div class="card"><h3>Code Bindings</h3>${
+      view.code_bindings.map(b => {
+        const live = (view.resolved_bindings || []).find(rb => rb.target_path === b.target_path && (rb.target_symbol === b.target_symbol || rb.target_symbol === (b.target_symbol||'').replace(/::/g,'.')));
+        const line = live ? live.line_start : 1;
+        return `<div class="row" style="border-bottom:1px solid #1e2330">
+          <span class="badge">${esc(b.binding_kind)}</span>
+          <button class="spec-link" onclick="openFileModal('${esc(b.target_path)}', ${line})">${esc(b.target_path)}${b.target_symbol ? '::'+esc(b.target_symbol) : ''}${live ? ' [L'+live.line_start+']' : ''}</button>
+        </div>`;
+      }).join('')
+    }</div>`;
+  }
+
+  if (view.code_anchors && view.code_anchors.length) {
+    html += `<div class="card"><h3>@spec Anchors</h3>${
+      view.code_anchors.map(a => `<div class="row" style="border-bottom:1px solid #1e2330">
+        <button class="spec-link" onclick="openFileModal('${esc(a.file_path)}', ${a.line_start})">${esc(a.file_path)}:${a.line_start}</button>
+        ${a.req_key ? `<span class="badge">#${esc(a.req_key)}</span>` : ''}
+        ${a.attached_symbol ? `<span class="muted">→ ${esc(a.attached_symbol)}</span>` : ''}
+      </div>`).join('')
+    }</div>`;
+  }
+
+  if (view.pending_ops && view.pending_ops.length) {
+    html += `<div class="card"><h3>Pending Ideas (${view.pending_ops.length})</h3>${
+      view.pending_ops.map(op => `<div class="row" style="border-bottom:1px solid #1e2330">
+        <span class="badge ${op.status==='conflict'?'err':'warn'}">op#${op.op_id} ${esc(op.op_type)}</span>
+        <span>${esc(op.raw_text || op.payload_json)}</span>
+      </div>`).join('')
+    }</div>`;
+  }
+
+  if (revs.length) {
+    html += `<div class="card"><h3>Revisions</h3><table><tr><th>Rev</th><th>Actor</th><th>Ops</th><th>Action</th></tr>${
+      revs.slice(0, 12).map(r => `<tr><td>#${r.rev_id}</td><td>${esc(r.actor)}</td><td>${esc((r.op_ids||[]).join(','))}</td><td><button onclick="doRollback('${esc(pane.active)}', ${r.rev_id}, ${paneIdx})">Rollback</button></td></tr>`).join('')
+    }</table></div>`;
+  }
+
+  const prov = data.provenance_ideas || [];
+  if (prov.length) {
+    html += `<div class="card"><h3>Idea Provenance (${prov.length})</h3>${
+      prov.map(e => `<div class="row" style="border-bottom:1px solid var(--row-sep)">
+        <span class="badge ${e.relation==='landed_on'?'ok':'warn'}">op#${e.src_op_id} ${esc(e.relation)}</span>
+        <span class="badge">${esc(e.confidence)}</span>
+        <span class="muted">${esc(e.dst_id)}${e.rev_id ? ' @rev#'+e.rev_id : ''}</span>
+      </div>`).join('')
+    }</div>`;
+  }
+
+  body.innerHTML = html;
+}
+
+async function doRollback(specId, revId, paneIdx) {
+  await api(`/api/rollback/${encodeURIComponent(specId)}/${revId}`, { method: 'POST' });
+  await syncLayout();
+refreshAll();
+  await renderPane(paneIdx);
+}
+
+async function onSearch(q) {
+  const box = document.getElementById('search-results');
+  if (!q.trim()) { box.style.display = 'none'; return; }
+  const hits = await api('/api/search?q=' + encodeURIComponent(q) + '&limit=12');
+  box.style.display = 'block';
+  box.innerHTML = hits.length ? hits.map(h =>
+    `<div class="tree-node" onclick="jumpToSpec('${esc(h.spec_id || h.entity_id)}', null, event)">
+      <span class="badge">${esc(h.entity_kind)}</span>
+      <span>${esc(h.title)}</span>
+    </div>`
+  ).join('') : '<div class="muted">No matches</div>';
+}
+
+function highlightIdeaOnMap(opId, specIds) {
+  const list = (specIds || []).filter(Boolean);
+  if (!list.length) return;
+  state.highlightedIdea = { opId, specIds: new Set(list) };
+  const bar = document.getElementById('idea-hl-bar');
+  if (bar) {
+    bar.style.display = 'flex';
+    bar.innerHTML = `<span>Idea #${esc(opId)} → ${list.length} spec(s)</span><button onclick="clearIdeaHighlight()">Clear</button>`;
+  }
+  if (state.split) toggleSplit();
+  if (state.view !== 'specs') setView('specs');
+  if (state.leftMode !== 'map') toggleLeftMode();
+  renderMindMap();
+  setTimeout(fitMindMap, 30);
+}
+
+function clearIdeaHighlight() {
+  state.highlightedIdea = null;
+  const bar = document.getElementById('idea-hl-bar');
+  if (bar) { bar.style.display = 'none'; bar.innerHTML = ''; }
+  renderMindMap();
+}
+
+function ensureOpsDom() {
+  if (state.opsDomReady) return;
+  const el = document.getElementById('view-ops');
+  el.innerHTML = `
+    <div id="ops-left">
+      <div class="row" style="border-bottom:1px solid var(--border);background:var(--panel);gap:0">
+        <button style="height:28px;border-right:1px solid var(--border)" onclick="runCompact(false,false)">Compact (Quiet-Zone)</button>
+        <button style="height:28px;border-right:1px solid var(--border)" onclick="runCompact(true,false)">Compact (Force)</button>
+        <button style="height:28px;border-right:1px solid var(--border)" onclick="runCompact(true,true)">Compact (LLM)</button>
+        <button style="height:28px;border-right:1px solid var(--border)" onclick="runAutoTitle()">Auto-Title (LLM)</button>
+      </div>
+      <div class="left-bar">
+        <input id="ops-search-box" placeholder="Search ideas by ID, title, type, strength, content..." oninput="onOpsSearch(this.value)" />
+      </div>
+      <div id="ops-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:28px;text-align:center"><input type="checkbox" class="ops-chk" id="ops-chk-all" title="Select all visible" onchange="toggleSelectAllOps(this.checked)" /></th>
+              <th style="width:58px;cursor:pointer;user-select:none" onclick="toggleOpsSort('id')">ID <span id="ops-sort-id"></span></th>
+              <th style="width:64px;text-align:center;cursor:pointer;user-select:none" onclick="toggleOpsSort('status')">Status <span id="ops-sort-status"></span></th>
+              <th style="width:68px;cursor:pointer;user-select:none" onclick="toggleOpsSort('type')">Type <span id="ops-sort-type"></span></th>
+              <th style="width:86px;cursor:pointer;user-select:none" onclick="toggleOpsSort('strength')">Strength <span id="ops-sort-strength"></span></th>
+              <th style="width:180px;cursor:pointer;user-select:none" onclick="toggleOpsSort('title')">Title <span id="ops-sort-title"></span></th>
+              <th style="cursor:pointer;user-select:none" onclick="toggleOpsSort('content')">Content <span id="ops-sort-content"></span></th>
+              <th style="width:140px">Action</th>
+            </tr>
+          </thead>
+          <tbody id="ops-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="divider" id="ops-divider" title="Drag to resize">
+      <div class="div-track"></div>
+      <button class="div-btn" title="20% table / 80% graph" onclick="snapOpsDivider(0.2)">&lt;-</button>
+      <div class="div-grip" title="Drag to resize">::</div>
+      <button class="div-btn" title="50 / 50" onclick="snapOpsDivider(0.5)">&gt;|&lt;</button>
+      <button class="div-btn" title="Default 8:2" onclick="snapOpsDivider(0.8)">-&gt;</button>
+      <div class="div-track"></div>
+    </div>
+    <div id="ops-right">
+      <div class="left-bar" style="justify-content:flex-start;background:var(--panel)">
+        <span id="ig-title" style="display:flex;align-items:center;font-size:11px;color:var(--muted);flex:1;overflow:hidden;white-space:nowrap">Links</span>
+        <button title="Fewer levels" onclick="stepIdeaGraphLevel(-1)">&lt;</button>
+        <span id="ig-level" style="display:flex;align-items:center;justify-content:center;min-width:26px;font-family:var(--mono);font-size:11px;border-left:1px solid var(--border)">L1</span>
+        <button title="More levels" onclick="stepIdeaGraphLevel(1)">&gt;</button>
+        <button title="Zoom out" onclick="igZoom(0.85)">-</button>
+        <button title="Zoom in" onclick="igZoom(1.18)">+</button>
+        <button title="Fit graph" onclick="fitIdeaGraph()">Fit</button>
+      </div>
+      <div id="idea-graph-wrap">
+        <svg id="idea-graph-svg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="ig-arrow-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3ad29f" /></marker>
+            <marker id="ig-arrow-yellow-end" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f5b942" /></marker>
+            <marker id="ig-arrow-yellow-start" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto"><polygon points="8 0, 0 3, 8 6" fill="#f5b942" /></marker>
+            <marker id="ig-arrow-red" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#ff6b6b" /></marker>
+            <marker id="ig-arrow-muted" markerWidth="7" markerHeight="5" refX="6" refY="2.5" orient="auto"><polygon points="0 0, 7 2.5, 0 5" fill="#8b95ab" /></marker>
+          </defs>
+          <g id="ig-viewport"></g>
+        </svg>
+      </div>
+    </div>`;
+  state.opsDomReady = true;
+  initOpsDividerAndPan();
+}
+
+function snapOpsDivider(ratio) {
+  const wrap = document.getElementById('view-ops');
+  if (!wrap) return;
+  const maxLeft = Math.max(120, wrap.getBoundingClientRect().width - 18);
+  const w = Math.round(maxLeft * ratio);
+  wrap.style.setProperty('--ops-left-w', w + 'px');
+  setTimeout(fitIdeaGraph, 20);
+}
+
+function initOpsDividerAndPan() {
+  const divider = document.getElementById('ops-divider');
+  const wrap = document.getElementById('view-ops');
+  let dragging = false;
+  divider.addEventListener('mousedown', (e) => {
+    if (e.target.tagName === 'BUTTON') return;
+    dragging = true;
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const rect = wrap.getBoundingClientRect();
+    const maxLeft = Math.max(120, rect.width - 18);
+    const w = Math.max(120, Math.min(maxLeft - 100, Math.round(e.clientX - rect.left)));
+    wrap.style.setProperty('--ops-left-w', w + 'px');
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  const svg = document.getElementById('idea-graph-svg');
+  let panning = false, startX = 0, startY = 0, origX = 0, origY = 0;
+  svg.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.ig-node')) return;
+    panning = true;
+    startX = e.clientX; startY = e.clientY;
+    origX = state.ig.x; origY = state.ig.y;
+    svg.classList.add('panning');
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!panning) return;
+    state.ig.x = origX + (e.clientX - startX);
+    state.ig.y = origY + (e.clientY - startY);
+    applyIgTransform();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!panning) return;
+    panning = false;
+    svg.classList.remove('panning');
+  });
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    igZoom(e.deltaY < 0 ? 1.1 : 0.91);
+  }, { passive: false });
+}
+
+function parseOpMeta(op) {
+  let payload = {};
+  try { payload = op.payload_json ? JSON.parse(op.payload_json) : {}; } catch (_) {}
+  const strength = (payload && typeof payload.kind === 'string') ? payload.kind : '';
+  const title = (op.title && op.title.trim()) ? op.title.trim()
+    : ((payload && typeof payload.title === 'string') ? payload.title.trim() : '');
+  const content = (op.raw_text && op.raw_text.trim()) ? op.raw_text.trim()
+    : (payload.text || payload.summary || payload.body || op.payload_json || '');
+  return { strength, title, content, payload };
+}
+
+function getFilteredOps() {
+  const q = (state.opsSearch || '').trim().toLowerCase();
+  if (!q) return state.opsCache;
+  return state.opsCache.filter(op => {
+    const m = parseOpMeta(op);
+    const hay = `#${op.op_id} ${op.op_id} ${op.status} ${op.op_type} ${m.strength} ${m.title} ${m.content} ${op.target_spec_id || ''} ${op.conflict_reason || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function onOpsSearch(val) {
+  state.opsSearch = val || '';
+  renderOpsTable();
+}
+
+function toggleOpsSort(col) {
+  if (state.opsSort.col === col) {
+    state.opsSort.dir = state.opsSort.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.opsSort = { col, dir: 'asc' };
+  }
+  renderOpsTable();
+}
+
+function toggleOpSelect(opId, checked) {
+  if (checked) state.selectedOps.add(opId);
+  else state.selectedOps.delete(opId);
+  state.ig.fitted = false;
+  renderIdeaLinkGraph();
+}
+
+function toggleSelectAllOps(checked) {
+  const rows = getFilteredOps();
+  for (const op of rows) {
+    if (checked) state.selectedOps.add(op.op_id);
+    else state.selectedOps.delete(op.op_id);
+  }
+  state.ig.fitted = false;
+  renderOpsTable();
+  renderIdeaLinkGraph();
+}
+
+function renderStatusSymbol(op) {
+  let sym = '?';
+  let color = 'var(--pending-fg)';
+  let tip = op.status || 'pending';
+  if (op.status === 'compacted') {
+    sym = '✓';
+    color = 'var(--ok)';
+    tip = 'compacted';
+  } else if (op.status === 'rejected') {
+    sym = '✕';
+    color = 'var(--err)';
+    tip = op.conflict_reason ? 'rejected: ' + op.conflict_reason : 'rejected';
+  } else if (op.status === 'conflict') {
+    sym = '-><-';
+    color = 'var(--orange)';
+    tip = op.conflict_reason ? 'conflict: ' + op.conflict_reason : 'conflict';
+  }
+  return `<span title="${esc(tip)}" aria-label="${esc(tip)}" style="color:${color};font-family:var(--mono);font-weight:700;cursor:help">${esc(sym)}</span>`;
+}
+
+function renderOpsTable() {
+  const tbody = document.getElementById('ops-tbody');
+  if (!tbody) return;
+  const sortCols = ['id', 'status', 'type', 'strength', 'title', 'content'];
+  for (const c of sortCols) {
+    const ind = document.getElementById('ops-sort-' + c);
+    if (ind) {
+      ind.textContent = state.opsSort.col === c ? (state.opsSort.dir === 'asc' ? '▲' : '▼') : '';
+    }
+  }
+  const rows = getFilteredOps().slice().sort((a, b) => {
+    const { col, dir } = state.opsSort;
+    const mult = dir === 'asc' ? 1 : -1;
+    if (col === 'id') return (a.op_id - b.op_id) * mult;
+    const ma = parseOpMeta(a);
+    const mb = parseOpMeta(b);
+    const va = (col === 'status' ? a.status : col === 'type' ? a.op_type : ma[col] || '').toString().toLowerCase();
+    const vb = (col === 'status' ? b.status : col === 'type' ? b.op_type : mb[col] || '').toString().toLowerCase();
+    if (va < vb) return -1 * mult;
+    if (va > vb) return 1 * mult;
+    return a.op_id - b.op_id;
+  });
+  const allChk = document.getElementById('ops-chk-all');
+  if (allChk) allChk.checked = rows.length > 0 && rows.every(op => state.selectedOps.has(op.op_id));
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="muted">No matching ideas.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(op => {
+    const m = parseOpMeta(op);
+    const checked = state.selectedOps.has(op.op_id) ? 'checked' : '';
+    const stCls = op.status==='conflict'?'err':op.status==='pending'?'warn':op.status==='compacted'?'ok':'';
+    const strBadge = m.strength ? `<span class="badge">${esc(m.strength)}</span>` : '<span class="muted">-</span>';
+    return `<tr class="${checked ? 'selected' : ''}" style="${checked ? 'background:var(--selected-bg)' : ''}">
+      <td style="text-align:center"><input type="checkbox" class="ops-chk" ${checked} onchange="toggleOpSelect(${op.op_id}, this.checked)" /></td>
+      <td style="font-family:var(--mono)">#${op.op_id}</td>
+      <td style="text-align:center">${renderStatusSymbol(op)}</td>
+      <td>${esc(op.op_type)}</td>
+      <td>${strBadge}</td>
+      <td>${m.title ? esc(m.title) : '<span class="muted">-</span>'}</td>
+      <td>${esc(m.content)}${op.conflict_reason ? `<div style="color:var(--err);font-size:11px">${esc(op.conflict_reason)}</div>` : ''}</td>
+      <td>
+        ${op.status === 'conflict' ? `<button onclick="resolveOp(${op.op_id},'retry')">Retry</button>` : ''}
+        ${(op.status === 'pending' || op.status === 'conflict') ? `<button onclick="openRejectModal(${op.op_id})">Reject</button>` : ''}
+        <button onclick="resolveOp(${op.op_id},'delete')">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function loadOpsView() {
+  ensureOpsDom();
+  const [ops, ig] = await Promise.all([
+    api('/api/ops'),
+    api('/api/ideas/graph').catch(() => ({ nodes: [], edges: [], spec_to_ideas: {}, spec_edges: [] })),
+  ]);
+  state.opsCache = ops;
+  state.ideaGraph = ig;
+  const validIds = new Set(ops.map(o => o.op_id));
+  for (const id of Array.from(state.selectedOps)) {
+    if (!validIds.has(id)) state.selectedOps.delete(id);
+  }
+  const sbox = document.getElementById('ops-search-box');
+  if (sbox && sbox.value !== state.opsSearch) sbox.value = state.opsSearch;
+  renderOpsTable();
+  renderIdeaLinkGraph();
+}
+
+function stepIdeaGraphLevel(delta) {
+  state.igLevel = Math.max(1, Math.min(4, state.igLevel + delta));
+  const lbl = document.getElementById('ig-level');
+  if (lbl) lbl.textContent = 'L' + state.igLevel;
+  state.ig.fitted = false;
+  renderIdeaLinkGraph();
+}
+
+function applyIgTransform() {
+  const vp = document.getElementById('ig-viewport');
+  if (vp) vp.setAttribute('transform', `translate(${state.ig.x}, ${state.ig.y}) scale(${state.ig.scale})`);
+}
+
+function igZoom(factor) {
+  state.ig.scale = Math.max(0.25, Math.min(2.5, state.ig.scale * factor));
+  applyIgTransform();
+}
+
+function fitIdeaGraph() {
+  const wrap = document.getElementById('idea-graph-wrap');
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  if (rect.width < 20 || rect.height < 20) return;
+  const pad = 16;
+  const sx = (rect.width - pad * 2) / Math.max(1, state.ig.bounds.w);
+  const sy = (rect.height - pad * 2) / Math.max(1, state.ig.bounds.h);
+  state.ig.scale = Math.max(0.3, Math.min(1.2, Math.min(sx, sy)));
+  state.ig.x = Math.round((rect.width - state.ig.bounds.w * state.ig.scale) / 2);
+  state.ig.y = Math.round((rect.height - state.ig.bounds.h * state.ig.scale) / 2);
+  applyIgTransform();
+}
+
+function renderIdeaLinkGraph() {
+  const vp = document.getElementById('ig-viewport');
+  const titleEl = document.getElementById('ig-title');
+  const lvlEl = document.getElementById('ig-level');
+  if (lvlEl) lvlEl.textContent = 'L' + state.igLevel;
+  if (!vp) return;
+
+  const sel = Array.from(state.selectedOps);
+  if (titleEl) titleEl.textContent = sel.length ? `Links (${sel.length} selected)` : 'Links';
+  if (!sel.length) {
+    vp.innerHTML = `<text x="16" y="32" font-family="var(--ui-font)" font-size="11" fill="var(--muted)">Select idea(s) on the left to view links.</text>`;
+    state.ig.bounds = { w: 260, h: 60 };
+    applyIgTransform();
+    return;
+  }
+
+  const ig = state.ideaGraph || { nodes: [], edges: [], spec_to_ideas: {}, spec_edges: [] };
+  const opMap = new Map(state.opsCache.map(o => [o.op_id, o]));
+  const nodeMap = new Map(); // key -> { key, kind, label, sub, col, id, raw }
+  const edgeList = [];
+  const edgeSeen = new Set();
+
+  const addNode = (key, kind, label, sub, col, id) => {
+    if (!nodeMap.has(key)) nodeMap.set(key, { key, kind, label, sub, col, id });
+  };
+  const addEdge = (src, dst, style) => {
+    const k = `${src}|${dst}|${style}`;
+    if (src !== dst && edgeSeen.add(k)) edgeList.push({ src, dst, style });
+  };
+
+  const ideaLabel = (op) => {
+    if (!op) return 'idea';
+    const m = parseOpMeta(op);
+    return m.title ? m.title : `#${op.op_id}`;
+  };
+
+  // Center column (col = 0): selected ideas
+  let frontier = [];
+  for (const opId of sel) {
+    const op = opMap.get(opId);
+    const key = `idea:${opId}`;
+    addNode(key, 'idea', ideaLabel(op), op ? op.status : '', 0, opId);
+    frontier.push({ key, kind: 'idea', id: opId, col: 0 });
+  }
+
+  // BFS outward up to state.igLevel
+  const expanded = new Set();
+  for (let lvl = 1; lvl <= state.igLevel; lvl++) {
+    const nextFrontier = [];
+    for (const cur of frontier) {
+      if (expanded.has(cur.key)) continue;
+      expanded.add(cur.key);
+
+      if (cur.kind === 'idea') {
+        const op = opMap.get(cur.id);
+        const relEdges = (ig.edges || []).filter(e => e.src_op_id === cur.id);
+        let hasRejectedEdge = false;
+        let hasConflictEdge = false;
+
+        for (const e of relEdges) {
+          if (e.relation === 'rejected_by') {
+            hasRejectedEdge = true;
+            const dkey = e.dst_kind === 'idea' ? `idea:${e.dst_id}` : (e.dst_kind === 'spec' ? `spec:${e.dst_id}` : `reason:${e.dst_id}`);
+            const dlabel = e.dst_kind === 'idea' ? `#${e.dst_id}` : e.dst_id;
+            const col = cur.col - 1;
+            addNode(dkey, e.dst_kind === 'idea' ? 'idea' : (e.dst_kind === 'spec' ? 'spec' : 'reason'), dlabel, 'rejected by', col, e.dst_kind === 'idea' ? Number(e.dst_id) : e.dst_id);
+            addEdge(dkey, cur.key, 'red');
+            nextFrontier.push({ key: dkey, kind: e.dst_kind === 'idea' ? 'idea' : (e.dst_kind === 'spec' ? 'spec' : 'reason'), id: e.dst_kind === 'idea' ? Number(e.dst_id) : e.dst_id, col });
+          } else if (e.relation === 'conflicts_with') {
+            hasConflictEdge = true;
+            const dkey = e.dst_kind === 'idea' ? `idea:${e.dst_id}` : `spec:${e.dst_id.split('#')[0]}`;
+            const dlabel = e.dst_kind === 'idea' ? `#${e.dst_id}` : e.dst_id.split('#')[0];
+            const col = cur.col + 1;
+            addNode(dkey, e.dst_kind === 'idea' ? 'idea' : 'spec', dlabel, 'conflict', col, e.dst_kind === 'idea' ? Number(e.dst_id) : e.dst_id.split('#')[0]);
+            addEdge(cur.key, dkey, 'yellow');
+            nextFrontier.push({ key: dkey, kind: e.dst_kind === 'idea' ? 'idea' : 'spec', id: e.dst_kind === 'idea' ? Number(e.dst_id) : e.dst_id.split('#')[0], col });
+          } else if (e.relation === 'landed_on') {
+            const sid = e.dst_id.split('#')[0];
+            const dkey = `spec:${sid}`;
+            const col = cur.col + 1;
+            addNode(dkey, 'spec', sid, 'compacted', col, sid);
+            addEdge(cur.key, dkey, 'green');
+            nextFrontier.push({ key: dkey, kind: 'spec', id: sid, col });
+          } else {
+            const isIdea = e.dst_kind === 'idea';
+            const did = isIdea ? e.dst_id : e.dst_id.split('#')[0];
+            const dkey = isIdea ? `idea:${did}` : `spec:${did}`;
+            const col = cur.col + 1;
+            addNode(dkey, isIdea ? 'idea' : 'spec', isIdea ? `#${did}` : did, e.relation, col, isIdea ? Number(did) : did);
+            addEdge(cur.key, dkey, 'muted');
+            nextFrontier.push({ key: dkey, kind: isIdea ? 'idea' : 'spec', id: isIdea ? Number(did) : did, col });
+          }
+        }
+
+        // Fallbacks when status/target exist without explicit edges
+        if (op && op.status === 'compacted' && op.target_spec_id) {
+          const dkey = `spec:${op.target_spec_id}`;
+          const col = cur.col + 1;
+          addNode(dkey, 'spec', op.target_spec_id, 'compacted', col, op.target_spec_id);
+          addEdge(cur.key, dkey, 'green');
+          nextFrontier.push({ key: dkey, kind: 'spec', id: op.target_spec_id, col });
+        }
+        if (op && op.status === 'conflict' && !hasConflictEdge && op.target_spec_id) {
+          const dkey = `spec:${op.target_spec_id}`;
+          const col = cur.col + 1;
+          addNode(dkey, 'spec', op.target_spec_id, 'conflict', col, op.target_spec_id);
+          addEdge(cur.key, dkey, 'yellow');
+          nextFrontier.push({ key: dkey, kind: 'spec', id: op.target_spec_id, col });
+        }
+        if (op && op.status === 'rejected' && !hasRejectedEdge && op.conflict_reason) {
+          const dkey = `reason:${op.conflict_reason}`;
+          const col = cur.col - 1;
+          addNode(dkey, 'reason', op.conflict_reason, 'rejected by', col, op.conflict_reason);
+          addEdge(dkey, cur.key, 'red');
+        }
+      } else if (cur.kind === 'spec' && lvl < state.igLevel + 1) {
+        for (const se of (ig.spec_edges || [])) {
+          if (se.src === cur.id) {
+            const dkey = `spec:${se.dst}`;
+            const col = cur.col >= 0 ? cur.col + 1 : cur.col - 1;
+            addNode(dkey, 'spec', se.dst, se.kind, col, se.dst);
+            addEdge(cur.key, dkey, 'muted');
+            nextFrontier.push({ key: dkey, kind: 'spec', id: se.dst, col });
+          } else if (se.dst === cur.id && se.kind === 'link') {
+            const dkey = `spec:${se.src}`;
+            const col = cur.col >= 0 ? cur.col + 1 : cur.col - 1;
+            addNode(dkey, 'spec', se.src, 'linked from', col, se.src);
+            addEdge(dkey, cur.key, 'muted');
+            nextFrontier.push({ key: dkey, kind: 'spec', id: se.src, col });
+          }
+        }
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  // Layout nodes by column
+  const cols = new Map();
+  for (const n of nodeMap.values()) {
+    if (!cols.has(n.col)) cols.set(n.col, []);
+    cols.get(n.col).push(n);
+  }
+  const sortedCols = Array.from(cols.keys()).sort((a, b) => a - b);
+  const nodeW = 136, nodeH = 40, colGap = 56, rowGap = 14;
+  const maxRows = Math.max(...Array.from(cols.values()).map(arr => arr.length));
+  const totalH = Math.max(nodeH, maxRows * (nodeH + rowGap) - rowGap);
+  const pos = new Map();
+
+  sortedCols.forEach((c, cIdx) => {
+    const arr = cols.get(c);
+    const colH = arr.length * (nodeH + rowGap) - rowGap;
+    const yOff = (totalH - colH) / 2;
+    arr.forEach((n, rIdx) => {
+      pos.set(n.key, {
+        x: cIdx * (nodeW + colGap),
+        y: yOff + rIdx * (nodeH + rowGap),
+      });
+    });
+  });
+
+  state.ig.bounds = {
+    w: Math.max(nodeW, sortedCols.length * (nodeW + colGap) - colGap),
+    h: totalH,
+  };
+
+  const edgeSvg = edgeList.map(e => {
+    const p1 = pos.get(e.src);
+    const p2 = pos.get(e.dst);
+    if (!p1 || !p2) return '';
+    const goRight = p2.x >= p1.x;
+    const x1 = goRight ? p1.x + nodeW : p1.x;
+    const y1 = p1.y + nodeH / 2;
+    const x2 = goRight ? p2.x : p2.x + nodeW;
+    const y2 = p2.y + nodeH / 2;
+    if (e.style === 'green') {
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#3ad29f" stroke-width="1.8" marker-end="url(#ig-arrow-green)" />`;
+    } else if (e.style === 'yellow') {
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f5b942" stroke-width="1.8" marker-start="url(#ig-arrow-yellow-start)" marker-end="url(#ig-arrow-yellow-end)" />`;
+    } else if (e.style === 'red') {
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ff6b6b" stroke-width="1.8" marker-end="url(#ig-arrow-red)" />`;
+    }
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#8b95ab" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ig-arrow-muted)" />`;
+  }).join('');
+
+  const nodeSvg = Array.from(nodeMap.values()).map(n => {
+    const p = pos.get(n.key);
+    const lbl = n.label.length > 18 ? n.label.slice(0, 17) + '…' : n.label;
+    const stroke = n.kind === 'idea' ? 'var(--accent)' : (n.kind === 'reason' ? 'var(--err)' : 'var(--border)');
+    const fill = n.col === 0 ? 'var(--selected-bg)' : 'var(--panel)';
+    const click = n.kind === 'spec'
+      ? `jumpToSpec('${esc(n.id)}', null, event)`
+      : (n.kind === 'idea' ? `toggleOpSelect(${n.id}, ${!state.selectedOps.has(n.id)});renderOpsTable();` : '');
+    return `<g class="ig-node" style="cursor:${click ? 'pointer' : 'default'}" ${click ? `onclick="${click}"` : ''}>
+      <rect x="${p.x}" y="${p.y}" width="${nodeW}" height="${nodeH}" fill="${fill}" stroke="${stroke}" stroke-width="${n.col === 0 ? 1.8 : 1}" />
+      <text x="${p.x + nodeW / 2}" y="${p.y + 18}" text-anchor="middle" font-family="var(--ui-font)" font-size="11" font-weight="${n.col === 0 ? '700' : '400'}" fill="var(--text)">${esc(lbl)}</text>
+      <text x="${p.x + nodeW / 2}" y="${p.y + 32}" text-anchor="middle" font-family="var(--mono)" font-size="9" fill="var(--muted)">${esc(n.sub)}</text>
+    </g>`;
+  }).join('');
+
+  vp.innerHTML = edgeSvg + nodeSvg;
+  if (!state.ig.fitted) {
+    state.ig.fitted = true;
+    fitIdeaGraph();
+  } else {
+    applyIgTransform();
+  }
+}
+
+function openRejectModal(opId) {
+  openModal(`Reject Idea #${opId}`, `
+    <div style="display:grid">
+      <div class="muted" style="font-size:11px;border-bottom:1px solid var(--border)">Optionally name the blocking spec/idea or reason (drawn with a red arrow A → #${opId}).</div>
+      <input id="rej-reason" placeholder="e.g. ADR-006, op#12, or duplicate..." style="width:100%;height:30px;border:none;border-bottom:1px solid var(--border)" />
+      <button class="active" style="height:30px" onclick="confirmReject(${opId})">Reject #${opId}</button>
+    </div>`);
+  const inp = document.getElementById('rej-reason');
+  if (inp) inp.focus();
+}
+
+async function confirmReject(opId) {
+  const note = (document.getElementById('rej-reason').value || '').trim();
+  closeModal();
+  await resolveOp(opId, 'reject', note || null);
+}
+
+async function runAutoTitle() {
+  const op_ids = Array.from(state.selectedOps);
+  try {
+    const rep = await api('/api/ops/auto-title', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ op_ids }),
+    });
+    alert(`Auto-Title: ${rep.updated_count} updated, ${rep.skipped_count} skipped`);
+    await loadOpsView();
+  } catch (e) {
+    alert('Auto-Title failed: ' + e.message);
+  }
+}
+
+async function runCompact(force, use_llm) {
+  try {
+    const rep = await api('/api/compact', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ force, use_llm }),
+    });
+    alert(`Compaction (${rep.mode}): ${rep.ops_compacted} compacted, ${rep.conflicts_found} conflicts, ${rep.skipped_specs.length} skipped`);
+  } catch (e) { alert('Compact failed: ' + e.message); }
+  await syncLayout();
+refreshAll();
+  if (state.view === 'ops') loadOpsView();
+}
+
+async function resolveOp(id, action, note) {
+  await api(`/api/ops/${id}/resolve`, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ action, note: note || null }),
+  });
+  await syncLayout();
+refreshAll();
+  loadOpsView();
+}
+
+async function loadGitView() {
+  const el = document.getElementById('view-git');
+  const commits = await api('/api/git/log?limit=25');
+  if (!commits.length) {
+    el.innerHTML = '<div class="card muted">No git commits yet in this repository.</div>';
+    return;
+  }
+  const optsA = commits.map((c, i) => `<option value="${esc(c.sha)}" ${i===Math.min(1,commits.length-1)?'selected':''}>${esc(c.short_sha)} — ${esc(c.subject)}</option>`).join('');
+  const optsB = `<option value="WORKTREE" selected>WORKTREE</option>` + commits.map(c => `<option value="${esc(c.sha)}">${esc(c.short_sha)} — ${esc(c.subject)}</option>`).join('');
+  el.innerHTML = `
+    <div class="card row">
+      <strong>Git Spec + Code Diff</strong>
+      <select id="git-a">${optsA}</select>
+      <span>→</span>
+      <select id="git-b">${optsB}</select>
+      <button onclick="runGitDiff()">Compare</button>
+    </div>
+    <div id="git-diff-out"></div>`;
+}
+
+async function runGitDiff() {
+  const a = document.getElementById('git-a').value;
+  const b = document.getElementById('git-b').value;
+  const out = document.getElementById('git-diff-out');
+  try {
+    const d = await api(`/api/git/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+    out.innerHTML = d.spec_diffs.length ? d.spec_diffs.map(sd => `
+      <div class="card">
+        <div class="row"><span class="badge">${esc(sd.change_kind)}</span> ${renderLinks('[['+sd.spec_id+']]')}</div>
+        ${sd.field_diffs.map(f => `<div>field <strong>${esc(f.field)}</strong>: <span class="muted">${esc(f.before)}</span> → ${esc(f.after)}</div>`).join('')}
+        ${sd.requirement_diffs.map(f => `<div>req <strong>${esc(f.field)}</strong>: <span class="muted">${esc(f.before)}</span> → ${esc(f.after)}</div>`).join('')}
+        ${sd.param_diffs.map(f => `<div>param <strong>${esc(f.field)}</strong>: <span class="muted">${esc(f.before)}</span> → ${esc(f.after)}</div>`).join('')}
+        ${sd.changed_bound_files.length ? `<div class="muted">Changed bound files: ${sd.changed_bound_files.map(f => `<button class="spec-link" onclick="openFileModal('${esc(f)}',1)">${esc(f)}</button>`).join(' ')}</div>` : ''}
+      </div>`).join('') : '<div class="card muted">No spec differences between selected revisions.</div>';
+  } catch (e) {
+    out.innerHTML = `<div class="card" style="color:var(--err)">${esc(e.message)}</div>`;
+  }
+}
+
+function openModal(title, html) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = html;
+  document.getElementById('modal-bg').classList.add('open');
+}
+function closeModal() { document.getElementById('modal-bg').classList.remove('open'); }
+
+async function showCheckModal() {
+  const c = await api('/api/check');
+  openModal('Validation Diagnostics', c.diagnostics.length
+    ? c.diagnostics.map(d => `<div style="border-bottom:1px solid var(--border)"><span class="badge ${d.severity==='error'?'err':'warn'}">${esc(d.severity)}</span> <strong>${esc(d.code)}</strong> (${esc(d.entity)}): ${esc(d.message)}</div>`).join('')
+    : '<div style="color:var(--ok)">All checks passed with zero diagnostics.</div>');
+}
+
+async function openFileModal(path, line) {
+  try {
+    const f = await api(`/api/file?path=${encodeURIComponent(path)}&line=${line||1}`);
+    openModal(`${f.path} (L${f.focus_line})`, f.lines.map(l =>
+      `<div class="code-line ${l.line===f.focus_line?'focus':''}"><span class="ln">${l.line}</span><pre>${esc(l.text)}</pre></div>`
+    ).join(''));
+  } catch (e) { openModal(path, `<div style="color:var(--err)">${esc(e.message)}</div>`); }
+}
+
+function openIdeaModal(defaultSpec) {
+  const specVal = defaultSpec || '';
+  openModal('Drop Idea ⌘I', `
+    <div style="display:grid">
+      <input id="op-title" placeholder="Title (optional)..." style="width:100%;height:28px;border:none;border-bottom:1px solid var(--border)" />
+      <textarea id="op-text" rows="5" style="width:100%;border:none;border-bottom:1px solid var(--border)" placeholder="Describe your idea, requirement, or change... (⌘Enter to submit)" oninput="onIdeaSuggest(this.value)"></textarea>
+      <div id="op-selected-chip" class="row" style="border-bottom:1px solid var(--border);display:${specVal?'flex':'none'}">
+        <span class="muted">Target:</span>
+        <span id="op-chip-id" class="badge ok">${esc(specVal)}</span>
+        <button onclick="setIdeaTarget('')">×</button>
+      </div>
+      <div id="op-overlaps" style="display:none;max-height:140px;overflow:auto;border-left:3px solid var(--warn);border-bottom:1px solid var(--border);background:var(--hl-bg)"></div>
+      <div id="op-suggestions" style="display:none;max-height:140px;overflow:auto"></div>
+      <details>
+        <summary>Advanced / Structured</summary>
+        <div style="display:grid;border-top:1px solid var(--border)">
+          <label class="row">Type <select id="op-type" style="flex:1"><option value="note">note</option><option value="new">new</option><option value="update">update</option><option value="delete">delete</option></select></label>
+          <label class="row">Target Spec ID <input id="op-spec" value="${esc(specVal)}" placeholder="optional — auto-routed if empty" style="flex:1" oninput="setIdeaTarget(this.value)" /></label>
+          <label class="row">Req / Param Key <input id="op-req" placeholder="e.g. R1 or param:GOLD_CAP" style="flex:1" /></label>
+        </div>
+      </details>
+      <button class="active" style="height:30px;width:100%" onclick="submitIdea()">Submit Idea <kbd>⌘↵</kbd></button>
+    </div>`);
+  const ta = document.getElementById('op-text');
+  ta.focus();
+  ta.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitIdea();
+    }
+  });
+}
+
+function setIdeaTarget(id) {
+  const clean = (id || '').trim();
+  const inp = document.getElementById('op-spec');
+  if (inp && inp.value !== clean) inp.value = clean;
+  const chip = document.getElementById('op-selected-chip');
+  const chipId = document.getElementById('op-chip-id');
+  if (chip && chipId) {
+    chipId.textContent = clean;
+    chip.style.display = clean ? 'flex' : 'none';
+  }
+}
+
+function onIdeaSuggest(q) {
+  clearTimeout(state.suggestTimer);
+  const box = document.getElementById('op-suggestions');
+  const ovBox = document.getElementById('op-overlaps');
+  if (!box) return;
+  if (!q.trim()) {
+    box.style.display = 'none'; box.innerHTML = '';
+    if (ovBox) { ovBox.style.display = 'none'; ovBox.innerHTML = ''; }
+    return;
+  }
+  state.suggestTimer = setTimeout(async () => {
+    const [hits, overlaps] = await Promise.all([
+      api('/api/search?q=' + encodeURIComponent(q) + '&limit=5').catch(() => []),
+      api('/api/overlaps?q=' + encodeURIComponent(q) + '&limit=3').catch(() => []),
+    ]);
+    if (ovBox) {
+      if (overlaps.length) {
+        ovBox.style.display = 'block';
+        ovBox.innerHTML = `<div style="font-size:11px;color:var(--warn);border-bottom:1px solid var(--border)">Prior Decisions (possible conflict):</div>` +
+          overlaps.map(p => {
+            const label = p.req_key ? `${p.spec_id}#${p.req_key}` : p.spec_id;
+            const rm = p.kind === 'principle' ? ' [PRINCIPLE]'
+              : p.kind === 'adr' ? ' [ADR]'
+              : p.kind === 'removed_req' ? ' [REMOVED]' : '';
+            const rev = p.rev_id ? `, rev#${p.rev_id}` : '';
+            return `<div class="suggest-item" style="background:var(--hl-bg)" onclick="setIdeaTarget('${esc(p.spec_id)}')">
+              <span class="tree-id">${esc(label)}${rm}</span>
+              <span class="muted" style="font-size:10px">(${esc(p.decided_date)}${rev})</span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.text)}</span>
+            </div>`;
+          }).join('');
+      } else {
+        ovBox.style.display = 'none';
+        ovBox.innerHTML = '';
+      }
+    }
+    const seen = new Set();
+    const specs = hits.filter(h => h.spec_id && !seen.has(h.spec_id) && seen.add(h.spec_id));
+    if (!specs.length) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    box.innerHTML = `<div class="muted" style="font-size:11px;border-bottom:1px solid var(--border);background:var(--panel2)">Related specs (click to attach):</div>` +
+      specs.map(h => `<div class="suggest-item" onclick="setIdeaTarget('${esc(h.spec_id)}')">
+        <span class="tree-id">${esc(h.spec_id)}</span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.title)}</span>
+      </div>`).join('');
+  }, 150);
+}
+
+async function submitIdea() {
+  const textEl = document.getElementById('op-text');
+  const titleEl = document.getElementById('op-title');
+  const raw_text = textEl ? textEl.value : '';
+  const title = titleEl ? titleEl.value.trim() : '';
+  const op_type = document.getElementById('op-type').value;
+  if (op_type === 'note' && !raw_text.trim()) { textEl.focus(); return; }
+  await api('/api/ops', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      op_type,
+      target_spec_id: document.getElementById('op-spec').value.trim() || null,
+      target_req_key: document.getElementById('op-req').value.trim() || null,
+      title: title || null,
+      raw_text,
+      author: 'human',
+    }),
+  });
+  closeModal();
+  await syncLayout();
+refreshAll();
+  if (state.view === 'ops') loadOpsView();
+}
+
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'i') {
+    e.preventDefault();
+    openIdeaModal();
+  } else if (e.key === 'Escape') {
+    closeModal();
+  }
+});
+
+syncLayout();
+refreshAll();
+</script>
+</body>
+</html>

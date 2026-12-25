@@ -1,0 +1,50 @@
+version = 1
+spec_db = "s3d3.db"
+cache_db = ".s3d3/cache.db"
+
+[paths]
+code_roots = [
+    "src",
+    "scripts",
+    "tools",
+]
+test_roots = [
+    "tests",
+    "debug",
+]
+skip_dirs = [
+    ".git",
+    ".s3d3",
+    "target",
+    "tests",
+    "addons",
+    ".godot",
+    "node_modules",
+]
+code_extensions = [
+    "rs",
+    "py",
+    "ts",
+    "tsx",
+    "js",
+    "gd",
+    "json",
+    "toml",
+    "tres",
+]
+
+[compactor]
+cooldown_secs = 300
+llm_enabled = false
+llm_api_key_env = "S3D3_LLM_API_KEY"
+
+[conventions]
+statuses = [
+    "brainstorm",
+    "draft",
+    "agreed",
+    "implemented",
+    "needs-update",
+    "standing",
+    "superseded",
+]
